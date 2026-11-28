@@ -12,7 +12,7 @@ return function()
 	local Jest = require(ServerStorage.DevPackages.Jest)
 	local status, output = Jest.runCLI(
 		ServerStorage.Tests,
-		{ verbose = true, ci = false },
+		{ verbose = false, ci = false },
 		{ ServerStorage.Tests }
 	)
 		:awaitStatus()

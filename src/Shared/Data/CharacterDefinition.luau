@@ -9,8 +9,9 @@ local CharacterDefinition = {}
 
 -- True si alguna de sus armas hace sangrar (solo entonces tiene la mejora de nivel de sangrado).
 function CharacterDefinition.AppliesBleed(character: any): boolean
-	for _, weaponId in character.startingWeapons or {} do
-		local weapon = GameData.Weapon(weaponId)
+	for _, entry in character.startingWeapons or {} do
+		-- En los datos son ids; también se aceptan las definiciones mismas (tablas), como las que arman los tests.
+		local weapon = if type(entry) == "string" then GameData.Weapon(entry) else entry
 		if weapon and WeaponDefinition.AppliesBleed(weapon) then
 			return true
 		end

@@ -9,22 +9,22 @@ return {
 		_asset = "Prestige_Tree.asset",
 		nodes = {
 			{
+				cost = 10,
 				id = "doble_filo",
 				displayName = "Doble filo",
 				description = "En un grupo «Elige» de cada árbol puedes tener 2 opciones: el primero en el que compres una segunda.",
-				cost = 10,
 			},
 			{
+				cost = 40,
 				id = "maestria",
 				displayName = "Maestría",
 				description = "En todos los grupos «Elige» de todos los árboles puedes tener 2 opciones.",
-				cost = 40,
 			},
 			{
+				cost = 160,
 				id = "trascendencia",
 				displayName = "Trascendencia",
 				description = "En todos los grupos «Elige» de todos los árboles puedes tener todas las opciones.",
-				cost = 160,
 			},
 		},
 		id = "prestige_tree",

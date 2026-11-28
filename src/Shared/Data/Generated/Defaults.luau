@@ -62,10 +62,14 @@ return {
 		chargeSpeed = 14.0,
 		chargeDamage = 25,
 		chargeRange = 30.0,
+		summonCount = 3,
+		speedBonus = 0.4,
+		damageBonus = 0.5,
 		reviveHealth = 0.5,
 		reviveInvulnerableSeconds = 1.0,
 		projectileDamage = 15,
 		projectileSpeed = 12.0,
+		burst = 1,
 		burstSpacing = 0.18,
 	},
 	BossWave = {
@@ -115,7 +119,9 @@ return {
 	EnemyGroup = {
 		count = 0,
 	},
-	PrestigeNode = {},
+	PrestigeNode = {
+		cost = 0,
+	},
 	PrestigeTreeDefinition = {
 		nodes = {},
 	},
@@ -130,6 +136,7 @@ return {
 		value = 0,
 	},
 	SkillNode = {
+		cost = 1,
 		connections = {},
 		isRoot = false,
 		choiceGroup = "",

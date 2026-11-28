@@ -48,7 +48,11 @@ NUMBER_TYPES = {"int", "float", "double", "long", "short", "byte", "uint"}
 
 # ---------------------------------------------------------------- tipos y valores iniciales desde C#
 
-FIELD_RE = re.compile(r"^\s*public\s+([A-Za-z_][\w<>]*(?:\[\])?)\s+([a-zA-Z_]\w*)\s*(=\s*(.+?))?\s*;")
+# Admite atributos en la misma línea: [Min(1)] public int summonCount = 3;
+FIELD_RE = re.compile(
+    r'^\s*(?:\[(?:[^\[\]"]|"(?:\\.|[^"\\])*")*\]\s*)*'
+    r"public\s+([A-Za-z_][\w<>]*(?:\[\])?)\s+([a-zA-Z_]\w*)\s*(=\s*(.+?))?\s*;"
+)
 CLASS_RE = re.compile(r"\b(?:class|struct)\s+(\w+)(?:\s*:\s*(\w+))?")
 ENUM_RE = re.compile(r"public\s+enum\s+(\w+)\s*\{([^}]*)\}", re.S)
 STRING_RE = re.compile(r'"(?:\\.|[^"\\])*"')
@@ -106,7 +110,8 @@ class CSharpTypes:
                 pending = declared.group(1)
                 self.classes.setdefault(pending, {"base": declared.group(2), "fields": {}, "inits": {}})
             field = FIELD_RE.match(line)
-            if field and stack and "(" not in line.split("=")[0]:
+            is_expression = field is not None and (field.group(4) or "").startswith(">")  # `public bool X => ...;`
+            if field and stack and not is_expression:
                 owner = self.classes[stack[-1][0]]
                 type_name, name, initializer = field.group(1), field.group(2), field.group(4)
                 owner["fields"].setdefault(name, type_name)

@@ -25,6 +25,19 @@ function Mathf.Clamp01(value: number): number
 	return math.clamp(value, 0, 1)
 end
 
+-- Como Mathf.Approximately de Unity: iguales salvo una diferencia mínima (relativa al tamaño de los números).
+function Mathf.Approximately(a: number, b: number): boolean
+	return math.abs(b - a) < math.max(1e-6 * math.max(math.abs(a), math.abs(b)), 1.1e-44)
+end
+
+-- Como Mathf.MoveTowards de Unity: acerca `current` a `target` sin moverse más de `maxDelta` ni pasarse.
+function Mathf.MoveTowards(current: number, target: number, maxDelta: number): number
+	if math.abs(target - current) <= maxDelta then
+		return target
+	end
+	return current + math.sign(target - current) * maxDelta
+end
+
 -- Como Mathf.Lerp de Unity: `t` se limita entre 0 y 1.
 function Mathf.Lerp(a: number, b: number, t: number): number
 	return a + (b - a) * Mathf.Clamp01(t)

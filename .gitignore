@@ -12,3 +12,6 @@ roblox.toml
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Tipos de Roblox para luau-lsp (los descarga scripts/verificar.sh)
+/.luau/

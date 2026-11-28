@@ -62,6 +62,7 @@ require(game.ServerStorage.Tests.RunTests:Clone())()
 ## Comprobaciones antes de commitear
 
 ```sh
-stylua src tests
-selene src tests
+bash scripts/verificar.sh
 ```
+
+Corre StyLua (formato), Selene (lint) y luau-lsp (tipos: respeta `--!strict`). Los tests se corren aparte, en Studio.

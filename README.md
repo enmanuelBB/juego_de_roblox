@@ -35,7 +35,8 @@ Extensiones de VS Code recomendadas: Rojo, Luau LSP, StyLua y Selene (VS Code la
 ```
 src/
   Shared/   -> ReplicatedStorage.Shared       lógica pura y datos (= Game.Core en Unity)
-    Data/      tablas de personajes, armas, habilidades, enemigos, oleadas, árboles
+    Data/      datos y sus fórmulas: GameData (acceso), *Definition (fórmulas de cada tipo)
+      Generated/   GENERADO desde los .asset de Unity con tools/convertir_assets.py (no editar a mano)
     Rules/     reglas puras: CombatMath, FuryMeter, SkillTreeRules...
     Net/       definición de RemoteEvents/RemoteFunctions (un solo lugar)
     Util/      Mathf: imita a Unity donde Luau da otros números (redondeo, normalizar, ángulos)
@@ -45,6 +46,17 @@ tests/      -> ServerStorage.Tests            tests de Shared/ con Jest-Lua (*.s
 ```
 
 `Shared/` no puede requerir nada de `Server/` ni de `Client/`.
+
+## Datos del juego (desde Unity)
+
+Los números (armas, personajes, enemigos, oleadas, habilidades, árboles, prestigio) salen de los `.asset` del proyecto de Unity. Para regenerarlos después de cambiar algo en Unity:
+
+```sh
+python -m pip install --user pyyaml   # una sola vez
+python tools/convertir_assets.py      # busca el proyecto de Unity en ../la primera nunca se olvida
+```
+
+Los campos que un asset no trae se completan con el valor inicial del código C#, igual que hace Unity. Con Rojo conectado, si `rojo serve` se cae al regenerar (un error conocido de Rojo en Windows), volver a correrlo y reconectar el plugin.
 
 ## Tests
 

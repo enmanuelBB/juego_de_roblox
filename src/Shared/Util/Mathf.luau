@@ -25,6 +25,11 @@ function Mathf.Clamp01(value: number): number
 	return math.clamp(value, 0, 1)
 end
 
+-- Como Mathf.Lerp de Unity: `t` se limita entre 0 y 1.
+function Mathf.Lerp(a: number, b: number, t: number): number
+	return a + (b - a) * Mathf.Clamp01(t)
+end
+
 -- Como Vector3.normalized de Unity: un vector casi cero da cero (Vector3.Unit de Roblox daría NaN).
 function Mathf.Normalize(v: Vector3): Vector3
 	local magnitude = v.Magnitude

@@ -1,6 +1,6 @@
-# juego_de_roblox
+# The Last Gate (juego_de_roblox)
 
-Versión de Roblox (Luau) del juego de Unity `la primera nunca se olvida`. Es una reescritura del proyecto de Unity que conserva el diseño, los números y las reglas. El plan completo está en el repo de Unity: `docs/PLAN_MIGRACION_ROBLOX.md`.
+Juego de Roblox (Luau): versión del juego de Unity `la primera nunca se olvida`. Es una reescritura del proyecto de Unity que conserva el diseño, los números y las reglas. El plan completo está en el repo de Unity: `docs/PLAN_MIGRACION_ROBLOX.md`.
 
 ## Herramientas
 

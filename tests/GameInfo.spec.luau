@@ -8,7 +8,7 @@ local GameInfo = require(ReplicatedStorage.Shared.GameInfo)
 
 describe("GameInfo", function()
 	it("tiene nombre y versión", function()
-		expect(GameInfo.Name).toBe("juego_de_roblox")
+		expect(GameInfo.Name).toBe("The Last Gate")
 		expect(GameInfo.Version).toMatch("^%d+%.%d+%.%d+$")
 	end)
 end)

@@ -3,7 +3,7 @@
 
 local GameInfo = {}
 
-GameInfo.Name = "juego_de_roblox"
+GameInfo.Name = "The Last Gate"
 GameInfo.Version = "0.1.0"
 
 return GameInfo

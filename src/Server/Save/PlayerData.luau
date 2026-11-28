@@ -82,6 +82,7 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	profiles[player] = profile
+	player:SetAttribute("DatosCargados", true) -- el cliente espera esto antes de mostrar la interfaz
 	PlayerData.Loaded:Fire(player, profile.Data)
 end
 

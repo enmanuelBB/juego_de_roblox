@@ -12,4 +12,11 @@
   - Clases estáticas de C# (`SlowRules`) son módulos con funciones (`SlowRules.EndTime(...)`).
   - Tests en `tests/<misma carpeta>/<Nombre>.spec.luau`, con el nombre del test de C# traducido al español en el `it(...)`, los mismos números y los mismos comentarios. `Assert.AreEqual(a, b, tol)` → `expect(b).toBeCloseTo(a, dígitos)`.
   - Primero el test (verlo fallar en Studio), después el módulo.
+  - **Diferencias Unity → Luau que cambian números** (usar `src/Shared/Util/Mathf.luau`):
+    - `Mathf.RoundToInt` de Unity redondea al par en el medio (2,5 → 2); `math.round` de Luau no. Usar `Mathf.RoundToInt`.
+    - Unity usa `float` y Luau `double`: sumar 0,1 diez veces no llega a 1 en Luau. En relojes que comparan contra un intervalo sin tolerancia en C#, usar `- Mathf.TimeEpsilon` (ver `BleedStacks.Advance`).
+    - `Vector3.normalized` de Unity da cero con un vector cero; `.Unit` de Roblox da NaN. Usar `Mathf.Normalize`. `Vector3.Angle` → `Mathf.Angle` (grados).
+    - `Vector3.forward` de Unity es `(0, 0, 1)`; escribirlo explícito.
+  - **Índices desde 1** en listas (cañones, objetivos): "ninguno" es `nil`, no -1. Los tests se traducen sumando 1. Los parámetros `out` de C# pasan a valores de retorno múltiples (`local ok, barrel = m:TryFire()`).
+  - Los tests de C# que leen assets (`AssetDatabase.LoadAssetAtPath`) se traducen con los datos (`src/Shared/Data/`), no con la regla.
 - Herramientas en `~/.rokit/bin` (si no están en el PATH de la shell: `export PATH="$HOME/.rokit/bin:$PATH"`).

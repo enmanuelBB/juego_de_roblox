@@ -38,6 +38,7 @@ src/
     Data/      tablas de personajes, armas, habilidades, enemigos, oleadas, árboles
     Rules/     reglas puras: CombatMath, FuryMeter, SkillTreeRules...
     Net/       definición de RemoteEvents/RemoteFunctions (un solo lugar)
+    Util/      Mathf: imita a Unity donde Luau da otros números (redondeo, normalizar, ángulos)
   Server/   -> ServerScriptService.Server     autoridad: oleadas, enemigos, daño, dinero, XP, guardado
   Client/   -> StarterPlayerScripts.Client    input, cámara, armas en mano, VFX, UI
 tests/      -> ServerStorage.Tests            tests de Shared/ con Jest-Lua (*.spec.luau)

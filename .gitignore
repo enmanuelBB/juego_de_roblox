@@ -1,0 +1,14 @@
+# Paquetes de Wally (se regeneran con `wally install`)
+/Packages/
+/ServerPackages/
+/DevPackages/
+
+# Generados
+sourcemap.json
+*.rbxl.lock
+*.rbxlx.lock
+roblox.toml
+
+# Sistema
+.DS_Store
+Thumbs.db

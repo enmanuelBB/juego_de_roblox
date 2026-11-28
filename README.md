@@ -1,0 +1,67 @@
+# juego_de_roblox
+
+Versión de Roblox (Luau) del juego de Unity `la primera nunca se olvida`. Es una reescritura del proyecto de Unity que conserva el diseño, los números y las reglas. El plan completo está en el repo de Unity: `docs/PLAN_MIGRACION_ROBLOX.md`.
+
+## Herramientas
+
+Se instalan con [Rokit](https://github.com/rojo-rbx/rokit), que fija las versiones en `rokit.toml`:
+
+| Herramienta | Para qué |
+|---|---|
+| **Rojo** | Sincroniza los archivos `.luau` de `src/` con Roblox Studio |
+| **Wally** | Paquetes (Fusion, Signal, ProfileStore, Jest) |
+| **StyLua** | Formato del código |
+| **Selene** | Linter |
+
+En un PC nuevo:
+
+```sh
+rokit install      # instala las versiones de rokit.toml
+wally install      # descarga Packages/, ServerPackages/ y DevPackages/
+```
+
+Extensiones de VS Code recomendadas: Rojo, Luau LSP, StyLua y Selene (VS Code las sugiere al abrir la carpeta).
+
+## Trabajar
+
+1. `rojo serve`
+2. En Studio: pestaña **Plugins** > **Rojo** > **Connect**.
+3. Editar en VS Code. Rojo copia los cambios a Studio al guardar.
+
+**Regla:** los scripts se editan **solo en los archivos**. Si se editan dentro de Studio, Rojo los pisa. Studio se usa para el mapa, los modelos y probar.
+
+## Estructura
+
+```
+src/
+  Shared/   -> ReplicatedStorage.Shared       lógica pura y datos (= Game.Core en Unity)
+    Data/      tablas de personajes, armas, habilidades, enemigos, oleadas, árboles
+    Rules/     reglas puras: CombatMath, FuryMeter, SkillTreeRules...
+    Net/       definición de RemoteEvents/RemoteFunctions (un solo lugar)
+  Server/   -> ServerScriptService.Server     autoridad: oleadas, enemigos, daño, dinero, XP, guardado
+  Client/   -> StarterPlayerScripts.Client    input, cámara, armas en mano, VFX, UI
+tests/      -> ServerStorage.Tests            tests de Shared/ con Jest-Lua (*.spec.luau)
+```
+
+`Shared/` no puede requerir nada de `Server/` ni de `Client/`.
+
+## Tests
+
+Jest-Lua necesita el flag `FFlagEnableLoadModule` en Studio. Se activa una vez (y de nuevo después de cada actualización de Studio):
+
+```sh
+powershell -ExecutionPolicy Bypass -File scripts/habilitar-tests.ps1
+```
+
+Después de reiniciar Studio y con Rojo conectado, en la barra de comandos de Studio:
+
+```lua
+require(game.ServerStorage.Tests.RunTests)()
+```
+
+## Comprobaciones antes de commitear
+
+```sh
+stylua src tests
+selene src tests
+```

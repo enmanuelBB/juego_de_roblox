@@ -1,0 +1,23 @@
+{
+  "name": "juego_de_roblox",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/Shared" },
+      "Packages": { "$path": "Packages" }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/Server" }
+    },
+    "ServerStorage": {
+      "ServerPackages": { "$path": "ServerPackages" },
+      "DevPackages": { "$path": "DevPackages" },
+      "Tests": { "$path": "tests" }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": { "$path": "src/Client" }
+      }
+    }
+  }
+}

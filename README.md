@@ -53,10 +53,10 @@ Jest-Lua necesita el flag `FFlagEnableLoadModule` en Studio. Se activa una vez (
 powershell -ExecutionPolicy Bypass -File scripts/habilitar-tests.ps1
 ```
 
-Después de reiniciar Studio y con Rojo conectado, en la barra de comandos de Studio:
+Después de reiniciar Studio y con Rojo conectado, en la barra de comandos de Studio (el `:Clone()` evita que `require` use una versión vieja guardada en caché):
 
 ```lua
-require(game.ServerStorage.Tests.RunTests)()
+require(game.ServerStorage.Tests.RunTests:Clone())()
 ```
 
 ## Comprobaciones antes de commitear

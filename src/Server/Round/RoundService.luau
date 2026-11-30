@@ -1,0 +1,335 @@
+--!strict
+-- La partida: rondas de RoundPlanner/WaveBuilder, vida del portón y Game Over (fase 3), y los modos Normal y Endless
+-- con las 3 zonas (fase 4, D61):
+-- - Normal: 15 rondas; al limpiar la última (jefe principal) empieza el tiempo extra: enemigos sin parar con la mezcla
+--   de la ronda 15 y +25% de vida cada 15 s, hasta que cae el portón. Ya no hay victoria: lo que queda es el récord.
+-- - Endless: rondas sin fin (jefes cada 15).
+-- - Vencer al jefe principal de la zona la marca como vencida en el perfil de cada jugador (desbloquea la siguiente);
+--   al caer el portón se guarda el récord (RunRecords).
+-- Empieza sola unos segundos después de que haya un jugador con el perfil cargado. Cada ronda toma la cantidad de
+-- jugadores al empezar (más jugadores, más vida y más enemigos).
+-- Estado para los clientes en atributos de workspace: Modo, Zona, Ronda, TiempoExtra, PortonVida, PortonVidaMax,
+-- EnemigosVivos, GameOver.
+-- Solo en Studio: ModoDePrueba, ZonaDePrueba, RondaInicialDePrueba, VidaPortonDePrueba y EnemigosExtraDePrueba.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameModes = require(Shared.Data.GameModes)
+local Zones = require(Shared.Data.Zones)
+local RoundPlanner = require(Shared.Rules.RoundPlanner)
+local WaveBuilder = require(Shared.Rules.WaveBuilder)
+local RateLimiter = require(Shared.Rules.RateLimiter)
+local RunRecords = require(Shared.Rules.RunRecords)
+local Remotes = require(Shared.Net.Remotes)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local Enemies = script.Parent.Parent.Enemies
+local EnemyService = require(Enemies.EnemyService)
+local ProjectileService = require(Enemies.ProjectileService)
+local BossBrain = require(Enemies.BossBrain)
+local PlayerData = require(script.Parent.Parent.Save.PlayerData)
+
+local RoundService = {}
+
+-- PROVISIONAL: no se pudo leer el maxHealth de BaseHealth en la escena de Unity (Unity cerrado, escena en binario).
+RoundService.GateMaxHealth = 100
+RoundService.Mode = "Normal"
+RoundService.Zone = "zona_vampiro"
+RoundService.FirstRoundDelay = 5 -- segundos desde que hay un jugador listo
+RoundService.BetweenRounds = 5 -- segundos de pausa entre rondas
+RoundService.SupportedModes = { Normal = true, Endless = true } -- fase 4; los demás modos, más adelante
+
+RoundService.GameStarted = Signal.new()
+RoundService.GameOver = Signal.new()
+RoundService.Restarted = Signal.new()
+
+type State = "Waiting" | "Countdown" | "Playing" | "Break" | "Overtime" | "Over"
+
+local state: State = "Waiting"
+local mode = RoundService.Mode
+local zone = RoundService.Zone
+local firstRound = 1
+local round = 0
+local gateHealth = RoundService.GateMaxHealth
+local timer = 0
+local queue: { string } = {}
+local spawnInterval = 1
+local spawnTimer = 0
+local healthScale = 1
+local finalRound = false
+local mainBossRound = false
+-- tiempo extra
+local overtimeMix: { string } = {}
+local overtimeNext = 1
+local overtimeSeconds = 0
+local overtimeBaseScale = 1
+
+local function studioAttribute(name: string): any
+	return if RunService:IsStudio() then workspace:GetAttribute(name) else nil
+end
+
+-- Vida máxima del portón. Solo en Studio, VidaPortonDePrueba (número) la reemplaza para probar sin que caiga.
+local function gateMax(): number
+	local test = studioAttribute("VidaPortonDePrueba")
+	if type(test) == "number" and test > 0 then
+		return math.floor(test)
+	end
+	return RoundService.GateMaxHealth
+end
+
+local function context(): RoundPlanner.Context
+	return {
+		Mode = mode,
+		Zone = zone,
+		Players = math.clamp(#Players:GetPlayers(), 1, 4),
+		Modifiers = {},
+	}
+end
+
+-- Modo, zona y ronda inicial de esta partida (los de prueba en Studio). Sin lobby, una zona que algún jugador no tiene
+-- desbloqueada no se puede jugar: se juega la primera.
+local function configure()
+	mode = RoundService.Mode
+	local testMode = studioAttribute("ModoDePrueba")
+	if type(testMode) == "string" then
+		mode = testMode
+	end
+	if not RoundService.SupportedModes[mode] then
+		warn(`[Ronda] El modo {mode} todavía no existe en Roblox: se juega Normal`)
+		mode = "Normal"
+	end
+
+	zone = RoundService.Zone
+	local testZone = studioAttribute("ZonaDePrueba")
+	if type(testZone) == "string" then
+		zone = testZone
+	end
+	if Zones.Get(zone) == nil then
+		warn(`[Ronda] No existe la zona {zone}: se juega {Zones.Order[1]}`)
+		zone = Zones.Order[1]
+	end
+	for _, player in Players:GetPlayers() do
+		local data = PlayerData.Get(player)
+		local defeated = data and data.zones and data.zones.defeatedMainBoss or {}
+		if not Zones.IsUnlocked(zone, defeated) then
+			warn(`[Ronda] {player.Name} no tiene desbloqueada {zone}: se juega {Zones.Order[1]}`)
+			zone = Zones.Order[1]
+			break
+		end
+	end
+
+	local testRound = studioAttribute("RondaInicialDePrueba")
+	firstRound = if type(testRound) == "number" and testRound >= 1 then math.floor(testRound) else 1
+	round = firstRound - 1
+end
+
+local function publish()
+	workspace:SetAttribute("Modo", mode)
+	workspace:SetAttribute("Zona", zone)
+	workspace:SetAttribute("Ronda", round)
+	-- Durante el tiempo extra y, al terminar, el resultado (para el HUD del Game Over).
+	local showOvertime = state == "Overtime" or (state == "Over" and overtimeSeconds > 0)
+	workspace:SetAttribute("TiempoExtra", if showOvertime then math.floor(overtimeSeconds) else nil)
+	workspace:SetAttribute("PortonVida", gateHealth)
+	workspace:SetAttribute("PortonVidaMax", gateMax())
+	workspace:SetAttribute("EnemigosVivos", EnemyService.Alive() + #queue)
+	workspace:SetAttribute("GameOver", state == "Over")
+end
+
+-- True desde que empieza la primera ronda (en Unity, las habilidades solo se usan desde la primera oleada).
+function RoundService.IsStarted(): boolean
+	return state == "Playing" or state == "Break" or state == "Overtime"
+end
+
+function RoundService.IsOver(): boolean
+	return state == "Over"
+end
+
+local function startRound()
+	round += 1
+	local plan = RoundPlanner.Build(context(), round)
+	queue = WaveBuilder.Interleave(plan.Groups)
+	if plan.Boss then
+		table.insert(queue, plan.Boss)
+	end
+	spawnInterval = math.max(0.05, plan.SpawnInterval)
+	-- Solo en Studio, para medir el rendimiento: EnemigosExtraDePrueba suma enemigos normales a cada ronda (una ronda
+	-- real trae como mucho GameModes.MaxEnemiesPerRound) y los hace aparecer de a 20 por segundo.
+	local extra = studioAttribute("EnemigosExtraDePrueba")
+	if type(extra) == "number" and extra > 0 then
+		for _ = 1, math.floor(extra) do
+			table.insert(queue, "enemy_normal")
+		end
+		spawnInterval = math.min(spawnInterval, 0.05)
+	end
+	spawnTimer = 0
+	healthScale = plan.HealthScale
+	finalRound = plan.IsFinalRound
+	mainBossRound = plan.IsMainBoss
+	state = "Playing"
+	if round == firstRound then
+		RoundService.GameStarted:Fire()
+	end
+	print(
+		`[Ronda] {mode} {zone} ronda {round}: {#queue} enemigos, vida x{string.format("%.2f", healthScale)}`
+	)
+end
+
+local function startOvertime()
+	local ctx = context()
+	local plan = RoundPlanner.Build(ctx, round)
+	overtimeMix = WaveBuilder.Interleave(plan.Groups)
+	overtimeNext = 1
+	overtimeSeconds = 0
+	overtimeBaseScale = RoundPlanner.HealthScale(ctx, round)
+	spawnInterval = math.max(0.05, plan.SpawnInterval)
+	spawnTimer = 0
+	state = "Overtime"
+	print("[Ronda] ¡Tiempo extra!")
+end
+
+local function eachProfile(fn: (any) -> ())
+	for _, player in Players:GetPlayers() do
+		local data = PlayerData.Get(player)
+		if data then
+			fn(data)
+		end
+	end
+end
+
+local function finish()
+	state = "Over"
+	EnemyService.SetPaused(true)
+	BossBrain.SetPaused(true)
+	ProjectileService.Clear() -- como EnemyProjectile.cs, que se destruye con GameState.IsGameOver
+	table.clear(queue)
+	eachProfile(function(data)
+		if RunRecords.Finish(data, mode, zone, overtimeSeconds, round) then
+			print(`[Ronda] Récord nuevo en {zone} ({mode})`)
+		end
+	end)
+	RoundService.GameOver:Fire()
+	print(`[Ronda] Game Over: cayó el portón (ronda {round}, tiempo extra {math.floor(overtimeSeconds)} s)`)
+end
+
+local function restart()
+	EnemyService.Clear()
+	ProjectileService.Clear()
+	BossBrain.Clear()
+	EnemyService.SetPaused(false)
+	table.clear(queue)
+	configure()
+	overtimeSeconds = 0
+	gateHealth = gateMax()
+	state = "Countdown"
+	timer = RoundService.FirstRoundDelay
+	RoundService.Restarted:Fire()
+	print("[Ronda] Partida reiniciada")
+end
+
+local function roundCleared()
+	if mainBossRound then
+		eachProfile(function(data)
+			RunRecords.MainBossDefeated(data, zone)
+		end)
+		print(`[Ronda] Jefe principal de {zone} vencido`)
+	end
+	if finalRound and RoundPlanner.HasOvertime(context()) then
+		startOvertime()
+	elseif finalRound then
+		finish() -- un modo con final y sin tiempo extra (todavía ninguno en esta fase)
+	else
+		state = "Break"
+		timer = RoundService.BetweenRounds
+	end
+end
+
+local function step(dt: number)
+	if state == "Waiting" then
+		for _, player in Players:GetPlayers() do
+			if PlayerData.Get(player) ~= nil then
+				configure()
+				gateHealth = gateMax()
+				state = "Countdown"
+				timer = RoundService.FirstRoundDelay
+				break
+			end
+		end
+	elseif state == "Countdown" or state == "Break" then
+		timer -= dt
+		if timer <= 0 then
+			startRound()
+		end
+	elseif state == "Playing" then
+		spawnTimer -= dt
+		while #queue > 0 and spawnTimer <= 0 do
+			EnemyService.Spawn(table.remove(queue, 1) :: string, healthScale)
+			spawnTimer += spawnInterval
+		end
+		if #queue == 0 and EnemyService.Alive() == 0 then
+			roundCleared()
+		end
+	elseif state == "Overtime" then
+		overtimeSeconds += dt
+		spawnTimer -= dt
+		while spawnTimer <= 0 and #overtimeMix > 0 do
+			spawnTimer += spawnInterval
+			if EnemyService.Alive() < GameModes.MaxEnemiesPerRound then
+				local scale = overtimeBaseScale * RoundPlanner.OvertimeMultiplier(overtimeSeconds)
+				EnemyService.Spawn(overtimeMix[overtimeNext], scale)
+				overtimeNext = overtimeNext % #overtimeMix + 1
+			end
+		end
+	end
+	publish()
+end
+
+function RoundService.Start()
+	local blockout = workspace:WaitForChild("Blockout") :: Model
+	local ground = blockout:WaitForChild("BLOCKOUT_Suelo") :: BasePart
+	local blocked: { BasePart } = {}
+	for _, child in blockout:GetChildren() do
+		if child:IsA("BasePart") and child.CanCollide and child ~= ground then
+			table.insert(blocked, child)
+		end
+	end
+	EnemyService.Start({
+		Ground = ground,
+		Gate = blockout:WaitForChild("BLOCKOUT_Porton") :: BasePart,
+		SpawnZone = blockout:WaitForChild("BLOCKOUT_ZonaAparicion") :: BasePart,
+		Blocked = blocked,
+	})
+	ProjectileService.Start()
+	BossBrain.Start()
+
+	EnemyService.GateHit:Connect(function(damage: number)
+		if not RoundService.IsStarted() then
+			return
+		end
+		gateHealth = math.max(0, gateHealth - damage)
+		if gateHealth <= 0 then
+			finish()
+		end
+	end)
+
+	local limiters: { [Player]: RateLimiter.RateLimiter } = {}
+	Players.PlayerRemoving:Connect(function(player)
+		limiters[player] = nil
+	end)
+	Remotes.Get("Restart").OnServerEvent:Connect(function(player: Player)
+		local limiter = limiters[player] or RateLimiter.new(2, 2)
+		limiters[player] = limiter
+		if limiter:Allow(os.clock()) and state == "Over" then
+			restart()
+		end
+	end)
+
+	workspace:SetAttribute("Victoria", nil)
+	gateHealth = gateMax()
+	publish()
+	RunService.Heartbeat:Connect(step)
+end
+
+return RoundService

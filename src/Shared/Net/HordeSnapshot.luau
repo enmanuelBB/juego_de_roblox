@@ -93,4 +93,14 @@ function HordeSnapshot.Decode(packet: buffer): { Entry }
 	return entries
 end
 
+-- Si el cuadro `frame` es posterior a `last` (nil: no se aplicó ninguno). El número de cuadro es u16 y da la vuelta;
+-- un envío no confiable puede llegar desordenado, y un cuadro viejo no se debe aplicar sobre uno nuevo.
+function HordeSnapshot.IsNewer(frame: number, last: number?): boolean
+	if last == nil then
+		return true
+	end
+	local ahead = (frame - last) % 65536
+	return ahead > 0 and ahead < 32768
+end
+
 return HordeSnapshot

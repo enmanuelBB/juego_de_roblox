@@ -26,10 +26,11 @@ function FrierenKit.ChargeFraction(chargeSeconds: number, heldSeconds: number): 
 	return charge:Release()
 end
 
--- Daño y radio del Zoltraak con esa carga (bastón en nivel 0: las mejoras de arma llegan en la fase 6).
-function FrierenKit.Zoltraak(staff: any, fraction: number): Blast
+-- Daño y radio del Zoltraak con esa carga y el nivel de Poder de la estación (0 si no se da). El Poder no cambia el
+-- radio.
+function FrierenKit.Zoltraak(staff: any, fraction: number, powerLevel: number?): Blast
 	return {
-		Damage = StaffDefinition.ZoltraakDamageAt(staff, 0, fraction),
+		Damage = StaffDefinition.ZoltraakDamageAt(staff, powerLevel or 0, fraction),
 		Radius = StaffDefinition.ZoltraakRadiusAt(staff, fraction),
 	}
 end

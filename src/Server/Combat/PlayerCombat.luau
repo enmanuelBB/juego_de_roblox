@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameData = require(Shared.Data.GameData)
 local RateLimiter = require(Shared.Rules.RateLimiter)
+local UpgradeType = require(Shared.Data.UpgradeType)
 local Progression = require(Shared.Rules.Progression)
 local Remotes = require(Shared.Net.Remotes)
 
@@ -149,6 +150,10 @@ local function publish(player: Player, state: State, t: number)
 	local ranks = state.Kit:Ranks()
 	for slot = 1, 3 do
 		set(`Rango{slot}`, ranks[slot])
+	end
+	-- Niveles de las mejoras de arma de la partida (Mejora<Tipo>), para el menú de la estación.
+	for _, kind in UpgradeType.Order do
+		set(`Mejora{kind}`, state.Kit:UpgradeLevel(kind))
 	end
 	state.Kit:Publish(t, set)
 end
@@ -284,6 +289,33 @@ local function resetAll()
 	end
 	Souls.Clear()
 	PlayerLife.ResetAll()
+end
+
+-- Jugadores de pie con cualquier personaje (cobran el oro de cada muerte).
+function PlayerCombat.Standing(): { Player }
+	local out = {}
+	for player in states do
+		if not PlayerLife.IsDown(player) then
+			table.insert(out, player)
+		end
+	end
+	return out
+end
+
+-- El kit del jugador (la estación de mejoras mira su arma y sus niveles), o nil si todavía no cargó.
+function PlayerCombat.KitOf(player: Player): any?
+	local state = states[player]
+	return if state then state.Kit else nil
+end
+
+-- Sube una mejora del arma del jugador (sin cobrar: cobra la estación) y la publica.
+function PlayerCombat.UpgradeKit(player: Player, kind: string): boolean
+	local state = states[player]
+	if state == nil or not state.Kit:Upgrade(kind) then
+		return false
+	end
+	publish(player, state, Common.Now())
+	return true
 end
 
 -- Jugadores de pie con ese personaje (las almas de Guts).

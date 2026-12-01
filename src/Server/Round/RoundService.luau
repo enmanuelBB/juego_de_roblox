@@ -15,6 +15,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local HttpService = game:GetService("HttpService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameModes = require(Shared.Data.GameModes)
@@ -65,6 +66,12 @@ local overtimeMix: { string } = {}
 local overtimeNext = 1
 local overtimeSeconds = 0
 local overtimeBaseScale = 1
+-- Para el resumen del Game Over (fase 6): cuándo empezó la ronda 1 y cuántos enemigos murieron en la partida.
+local startedAt: number? = nil
+local kills = 0
+local summaryExtras: (Player) -> { [string]: any } = function(_player: Player)
+	return {}
+end
 
 local function studioAttribute(name: string): any
 	return if RunService:IsStudio() then workspace:GetAttribute(name) else nil
@@ -143,6 +150,12 @@ function RoundService.IsStarted(): boolean
 	return state == "Playing" or state == "Break" or state == "Overtime"
 end
 
+-- Lo que el resumen de cada jugador agrega desde fuera (oro ganado y mejoras compradas), para no requerir la
+-- economía desde aquí.
+function RoundService.SetSummaryExtras(fn: (Player) -> { [string]: any })
+	summaryExtras = fn
+end
+
 function RoundService.IsOver(): boolean
 	return state == "Over"
 end
@@ -170,6 +183,8 @@ local function startRound()
 	mainBossRound = plan.IsMainBoss
 	state = "Playing"
 	if round == firstRound then
+		startedAt = os.clock()
+		kills = 0
 		RoundService.GameStarted:Fire()
 	end
 	print(
@@ -210,6 +225,19 @@ local function finish()
 			print(`[Ronda] Récord nuevo en {zone} ({mode})`)
 		end
 	end)
+	-- Resumen de cada jugador (atributo Resumen, JSON); lo muestra la pantalla del Game Over.
+	local seconds = if startedAt then math.floor(os.clock() - startedAt) else 0
+	for _, player in Players:GetPlayers() do
+		local summary = summaryExtras(player)
+		summary.mode = mode
+		summary.zone = zone
+		summary.round = round
+		summary.overtime = math.floor(overtimeSeconds)
+		summary.seconds = seconds
+		summary.kills = kills
+		summary.cause = "gate"
+		player:SetAttribute("Resumen", HttpService:JSONEncode(summary))
+	end
 	RoundService.GameOver:Fire()
 	print(`[Ronda] Game Over: cayó el portón (ronda {round}, tiempo extra {math.floor(overtimeSeconds)} s)`)
 end
@@ -225,6 +253,11 @@ local function restart()
 	gateHealth = gateMax()
 	state = "Countdown"
 	timer = RoundService.FirstRoundDelay
+	startedAt = nil
+	kills = 0
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("Resumen", nil)
+	end
 	RoundService.Restarted:Fire()
 	print("[Ronda] Partida reiniciada")
 end
@@ -304,6 +337,11 @@ function RoundService.Start()
 	ProjectileService.Start()
 	BossBrain.Start()
 
+	EnemyService.Died:Connect(function()
+		if RoundService.IsStarted() then
+			kills += 1
+		end
+	end)
 	EnemyService.GateHit:Connect(function(damage: number)
 		if not RoundService.IsStarted() then
 			return

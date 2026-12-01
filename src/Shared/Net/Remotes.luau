@@ -18,6 +18,7 @@ export type Name =
 	| "ProjectileGone"
 	| "Charge"
 	| "SelectCharacter"
+	| "BuyUpgrade"
 
 local FOLDER = "Remotes"
 
@@ -56,6 +57,7 @@ end
 --   target: el enemigo apuntado (Disparo pesado) o un punto (campo de flores al confirmar).
 -- Charge(phase: "begin" | "release" | "cancel", origin: Vector3?, direction: Vector3?, point: Vector3?) (Zoltraak)
 -- SelectCharacter(id: string) (tecla C, provisional hasta la pantalla de selección)
+-- BuyUpgrade(kind: "FireRate" | "Reload" | "Damage" | "Bleed") (estación de mejoras, fase 6)
 -- Restart()
 -- Servidor → clientes (fase 4): ProjectileLaunched(id, origen, velocidad, radio, esJefe) y ProjectileGone(id),
 -- todo en studs.

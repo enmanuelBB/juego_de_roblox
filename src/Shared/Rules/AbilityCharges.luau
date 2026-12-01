@@ -91,6 +91,12 @@ function AbilityCharges.ReadyAt(self: AbilityCharges, now: number, earliestCast:
 	return if self:Available(now) > 0 then math.max(now, earliestCast) else now + self:RechargeRemaining(now)
 end
 
+-- Cambia el tiempo de recarga sin llenar las cargas (la mejora "Maná" del bastón baja el enfriamiento del rayo en
+-- plena partida). La recarga en curso termina cuando iba a terminar; las siguientes usan el tiempo nuevo.
+function AbilityCharges.SetRecharge(self: AbilityCharges, rechargeSeconds: number)
+	self._recharge = math.max(0, rechargeSeconds)
+end
+
 -- Adelanta la recarga en curso `seconds` segundos (la definitiva de la maga acelera sus otras habilidades).
 -- No hace nada si están todas las cargas.
 function AbilityCharges.SpeedUp(self: AbilityCharges, seconds: number)

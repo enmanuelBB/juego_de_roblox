@@ -37,6 +37,13 @@ describe("FrierenKit", function()
 		expect(full.Radius).toBeCloseTo(4, 5)
 	end)
 
+	it("el Poder de la estación multiplica el daño del Zoltraak pero no su radio", function()
+		local powered = FrierenKit.Zoltraak(staff, 1, 2)
+		expect(powered.Damage).toBe(StaffDefinition.ZoltraakDamageAt(staff, 2, 1))
+		expect(powered.Damage).toBe(72) -- 45 x 1,6
+		expect(powered.Radius).toBeCloseTo(4, 5)
+	end)
+
 	it("el pulso adelanta la recarga de las otras habilidades lo mismo que el tiempo que pasa", function()
 		expect(FrierenKit.PulseSpeedUp(0.5, 2)).toBeCloseTo(0.5, 5)
 		expect(FrierenKit.PulseSpeedUp(0.5, 1)).toBe(0)

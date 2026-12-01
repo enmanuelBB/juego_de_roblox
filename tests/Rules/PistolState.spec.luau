@@ -99,4 +99,25 @@ describe("PistolState", function()
 			end
 		end
 	)
+
+	-- Fase 6: la mejora de cadencia o de recarga se compra en plena partida (estación de mejoras).
+	it("cambiar los tiempos con una mejora no toca las balas que quedan", function()
+		local p = pistol()
+		p:TryFire(0)
+		p:TryFire(0.2)
+		p:TryFire(0.4)
+		p:SetTimes(0.1, 1)
+		expect(p:Magazines():Total()).toBe(21)
+		expect((p:TryFire(0.51))).toBe(true) -- con la cadencia nueva ya puede; con la vieja haría falta 0,6
+	end)
+
+	it("cambiar los tiempos en plena recarga la termina con la recarga nueva", function()
+		local p = pistol()
+		p:TryFire(0)
+		p:TryReload(10)
+		p:SetTimes(0.2, 1)
+		p:Update(11)
+		expect(p:IsReloading()).toBe(false)
+		expect(p:Magazines():Total()).toBe(24)
+	end)
 end)

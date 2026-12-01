@@ -151,4 +151,17 @@ describe("AbilityCharges", function()
 		c:TryUse(0)
 		expect(c:RechargeRemaining(0)).toBeCloseTo(7, 4) -- el adelanto con las cargas llenas no se guarda
 	end)
+
+	-- Fase 6: la mejora "Maná" del bastón baja el enfriamiento del rayo en plena partida (BuyUpgrade de Unity).
+	it("SetRecharge cambia la recarga sin llenar las cargas y la que está en curso termina igual", function()
+		local c = make(1, 10)
+		c:TryUse(0)
+
+		c:SetRecharge(5)
+
+		expect(c:Available(1)).toBe(0)
+		expect(c:Available(10)).toBe(1)
+		c:TryUse(10)
+		expect(c:RechargeRemaining(10)).toBeCloseTo(5, 4) -- la siguiente ya usa la recarga nueva
+	end)
 end)

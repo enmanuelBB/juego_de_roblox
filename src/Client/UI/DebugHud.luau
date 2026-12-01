@@ -5,6 +5,8 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local Root = require(script.Parent.Root)
+
 local DebugHud = {}
 
 local NAMES = { "Q", "E", "F" }
@@ -105,9 +107,6 @@ local function text(player: Player): string
 		)
 	end
 
-	if workspace:GetAttribute("GameOver") == true then
-		table.insert(lines, "GAME OVER — Enter para reiniciar")
-	end
 	return table.concat(lines, "\n")
 end
 
@@ -144,6 +143,7 @@ function DebugHud.Start()
 
 	RunService.RenderStepped:Connect(function()
 		label.Text = text(player)
+		crosshair.Visible = not Root.AnyMenuOpen() -- con un menú abierto la mira estorba
 	end)
 end
 

@@ -23,8 +23,15 @@ function AlucardKit.HeavyShotDamage(ability: any, bulletDamage: number, rank: nu
 end
 
 -- Lo que hace una bala básica que pega. `ultimate` es la definición de la definitiva si está activa.
-function AlucardKit.BulletHit(weapon: any, weaponLevel: number, ultimate: any?): BulletHit
-	local stacks = WeaponDefinition.BleedPerHitAt(weapon, weaponLevel)
+-- `bleedLevel` es el nivel de la mejora de Sangrado; `bulletDamage`, el daño de la bala con su mejora de Daño (si no
+-- se da, el del arma en `bleedLevel`, como en la fase 3 cuando todo estaba en nivel 0).
+function AlucardKit.BulletHit(
+	weapon: any,
+	bleedLevel: number,
+	ultimate: any?,
+	bulletDamage: number?
+): BulletHit
+	local stacks = WeaponDefinition.BleedPerHitAt(weapon, bleedLevel)
 	if ultimate == nil then
 		return { Stacks = stacks, Splash = 0, SplashRadius = 0, SplashStacks = 0 }
 	end
@@ -32,7 +39,7 @@ function AlucardKit.BulletHit(weapon: any, weaponLevel: number, ultimate: any?):
 		Stacks = AbilityDefinition.BoostedBleed(ultimate, stacks),
 		Splash = AbilityDefinition.ExplosionDamageFor(
 			ultimate,
-			WeaponDefinition.DamageAt(weapon, weaponLevel)
+			bulletDamage or WeaponDefinition.DamageAt(weapon, bleedLevel)
 		),
 		SplashRadius = ultimate.explosionRadius,
 		SplashStacks = ultimate.explosionBleedStacks,

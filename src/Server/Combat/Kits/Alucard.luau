@@ -41,6 +41,7 @@ export type Alucard = typeof(setmetatable(
 		_ult: TimedEffect.TimedEffect,
 		_ultRank: number,
 		_riverNext: number,
+		_levels: Common.Levels,
 	},
 	Alucard
 ))
@@ -51,15 +52,14 @@ end
 
 function Alucard.new(player: Player, ranks: { number }, bleedLevel: number): Alucard
 	local w = weapon()
-	local level = Common.WeaponLevel
 	local abilities = Common.Abilities("alucard")
-	local damage = Common.TestDamage(WeaponDefinition.DamageAt(w, level))
+	local damage = Common.TestDamage(WeaponDefinition.DamageAt(w, 0))
 	local t = Common.Now()
 	return setmetatable({
 		_player = player,
 		_pistol = PistolState.new(
-			WeaponDefinition.FireRateAt(w, level),
-			WeaponDefinition.ReloadTimeAt(w, level),
+			WeaponDefinition.FireRateAt(w, 0),
+			WeaponDefinition.ReloadTimeAt(w, 0),
 			w.ammoFillPoint,
 			w.barrels,
 			w.magazineSize
@@ -74,7 +74,33 @@ function Alucard.new(player: Player, ranks: { number }, bleedLevel: number): Alu
 		_ult = TimedEffect.new(),
 		_ultRank = 0,
 		_riverNext = math.huge,
+		_levels = Common.NewLevels(),
 	}, Alucard)
+end
+
+function Alucard.Weapon(_self: Alucard): any
+	return weapon()
+end
+
+function Alucard.UpgradeLevel(self: Alucard, kind: string): number
+	return (self._levels :: any)[kind] or 0
+end
+
+-- Una mejora de la estación: rehace la cadencia y la recarga (sin tocar las balas), el daño de la bala (y con él el
+-- del Disparo pesado y el de cada pila de sangrado). Las pilas por impacto se leen en cada bala.
+function Alucard.Upgrade(self: Alucard, kind: string): boolean
+	local w = weapon()
+	if not Common.LevelUp(self._levels, w, kind) then
+		return false
+	end
+	local levels = self._levels
+	self._pistol:SetTimes(
+		WeaponDefinition.FireRateAt(w, levels.FireRate),
+		WeaponDefinition.ReloadTimeAt(w, levels.Reload)
+	)
+	self._damage = Common.TestDamage(WeaponDefinition.DamageAt(w, levels.Damage))
+	self._perStack = BleedStacks.DamagePerStack(self._damage)
+	return true
 end
 
 function Alucard.CanAct(self: Alucard, t: number): boolean
@@ -96,7 +122,7 @@ end
 -- Bala básica que pegó: daño, sangrado y, con la definitiva, explosión y robo de vida (AfterBulletHit de Unity).
 local function bulletHit(self: Alucard, enemy: EnemyService.Enemy, t: number)
 	local ult = ultimateIfActive(self, t)
-	local hit = AlucardKit.BulletHit(weapon(), Common.WeaponLevel, ult)
+	local hit = AlucardKit.BulletHit(weapon(), self._levels.Bleed, ult, self._damage)
 	local center = enemy.Position
 	local id = enemy.Id
 	EnemyService.Damage(id, self._damage)

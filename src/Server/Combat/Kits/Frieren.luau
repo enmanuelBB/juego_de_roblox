@@ -57,6 +57,8 @@ export type Frieren = typeof(setmetatable(
 		_pending: Pending?,
 		_field: Field?,
 		_pulse: Pulse?,
+		_levels: Common.Levels,
+		_beamSlot: number?,
 	},
 	Frieren
 ))
@@ -77,7 +79,7 @@ function Frieren.new(player: Player, ranks: { number }, _bleedLevel: number): Fr
 	local override = {}
 	local beamSlot = slotOf(abilities, "ManaBeam")
 	if beamSlot then
-		override[beamSlot] = StaffDefinition.AbilityCooldownAt(staff, Common.WeaponLevel)
+		override[beamSlot] = StaffDefinition.AbilityCooldownAt(staff, 0)
 	end
 	return setmetatable({
 		_player = player,
@@ -85,14 +87,39 @@ function Frieren.new(player: Player, ranks: { number }, _bleedLevel: number): Fr
 		_abilities = abilities,
 		_ranks = ranks,
 		_charges = Common.Charges(abilities, ranks, Common.Now(), override),
-		_mana = ManaPool.new(staff.manaMax, StaffDefinition.ManaRegenAt(staff, Common.WeaponLevel)),
+		_mana = ManaPool.new(staff.manaMax, StaffDefinition.ManaRegenAt(staff, 0)),
 		_nextFire = 0,
 		_nextZoltraak = 0,
 		_chargeStart = nil,
 		_pending = nil,
 		_field = nil,
 		_pulse = nil,
+		_levels = Common.NewLevels(),
+		_beamSlot = beamSlot,
 	}, Frieren)
+end
+
+function Frieren.Weapon(self: Frieren): any
+	return self._staff
+end
+
+function Frieren.UpgradeLevel(self: Frieren, kind: string): number
+	return (self._levels :: any)[kind] or 0
+end
+
+-- Una mejora de la estación. "Maná" cambia la regeneración (sin rellenar la reserva) y el enfriamiento del rayo (sin
+-- llenar la carga, como BuyUpgrade de Unity); Cadencia y Poder se leen en cada disparo.
+function Frieren.Upgrade(self: Frieren, kind: string): boolean
+	local staff = self._staff
+	if not Common.LevelUp(self._levels, staff, kind) then
+		return false
+	end
+	local reload = self._levels.Reload
+	self._mana:Configure(staff.manaMax, StaffDefinition.ManaRegenAt(staff, reload))
+	if self._beamSlot then
+		self._charges[self._beamSlot]:SetRecharge(StaffDefinition.AbilityCooldownAt(staff, reload))
+	end
+	return true
 end
 
 function Frieren.Charges(self: Frieren): { AbilityCharges.AbilityCharges }
@@ -116,18 +143,18 @@ function Frieren.Fire(self: Frieren, t: number, origin: Vector3, direction: Vect
 	if self._chargeStart ~= nil or t + Common.FireTolerance < self._nextFire then
 		return
 	end
-	self._nextFire = t + WeaponDefinition.FireRateAt(self._staff, Common.WeaponLevel)
+	self._nextFire = t + WeaponDefinition.FireRateAt(self._staff, self._levels.FireRate)
 	local enemy = Aim.ValidTarget(self._player, origin, direction, enemyId, self._staff.range)
 	if enemy then
 		EnemyService.Damage(
 			enemy.Id,
-			Common.TestDamage(WeaponDefinition.DamageAt(self._staff, Common.WeaponLevel))
+			Common.TestDamage(WeaponDefinition.DamageAt(self._staff, self._levels.Damage))
 		)
 	end
 end
 
 local function explode(self: Frieren, point: Vector3, fraction: number)
-	local blast = FrierenKit.Zoltraak(self._staff, fraction)
+	local blast = FrierenKit.Zoltraak(self._staff, fraction, self._levels.Damage)
 	local damage = Common.TestDamage(blast.Damage)
 	for _, id in EnemyService.InRadius(point, Units.ToStuds(blast.Radius)) do
 		EnemyService.Damage(id, damage)
@@ -211,7 +238,7 @@ local function beam(self: Frieren, t: number, slot: number, origin: Vector3?, di
 	if wall then
 		length = (wall - from).Magnitude
 	end
-	local damage = Common.TestDamage(StaffDefinition.AbilityDamageAt(staff, Common.WeaponLevel))
+	local damage = Common.TestDamage(StaffDefinition.AbilityDamageAt(staff, self._levels.Damage))
 	for _, id in EnemyService.AlongBeam(from, dir, length, Units.ToStuds(staff.abilityBeamRadius)) do
 		EnemyService.Damage(id, damage)
 	end

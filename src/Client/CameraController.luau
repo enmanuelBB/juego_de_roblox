@@ -3,10 +3,13 @@
 -- mirando hacia donde mira la cámara (como el bloqueo de mayúsculas de Roblox), o primera persona. `ToggleView` las
 -- alterna, como CameraFollow en Unity. Usa la cámara de Roblox (Custom) y solo ajusta el desplazamiento, el zoom y la
 -- rotación del personaje. En pantalla táctil no se bloquea el ratón (se gira arrastrando, como siempre).
+-- Fase 6: con un menú abierto (UI/Root) se suelta el ratón y el personaje deja de girar con la cámara.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+
+local Root = require(script.Parent.UI.Root)
 
 local CameraController = {}
 
@@ -48,6 +51,12 @@ function CameraController.Start()
 			return
 		end
 		local touch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		if Root.AnyMenuOpen() then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+			UserInputService.MouseIconEnabled = true
+			humanoid.AutoRotate = true
+			return
+		end
 		if not touch then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 		end

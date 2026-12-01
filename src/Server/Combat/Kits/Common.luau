@@ -9,14 +9,17 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameData = require(Shared.Data.GameData)
 local AbilityDefinition = require(Shared.Data.AbilityDefinition)
 local AbilityCharges = require(Shared.Rules.AbilityCharges)
+local UpgradePreview = require(Shared.Rules.UpgradePreview)
+local WeaponDefinition = require(Shared.Data.WeaponDefinition)
 
 local Common = {}
 
-Common.WeaponLevel = 0 -- las mejoras de arma son de la partida (D65) y llegan en la fase 6
 Common.FireTolerance = 0.05 -- segundos de margen en la cadencia (jitter de la red)
 
 export type Setter = (name: string, value: any) -> ()
 export type StopReason = "reset" | "switch" | "downed"
+-- Niveles de las mejoras de arma de la partida (D65, fase 6): se compran en la estación y vuelven a 0 al reiniciar.
+export type Levels = { FireRate: number, Reload: number, Damage: number, Bleed: number }
 
 -- La interfaz común: PlayerCombat valida los tipos, el tope de peticiones, que la partida haya empezado y que el
 -- jugador no esté caído, y después llama al kit. Lo que no aplica a un personaje no hace nada.
@@ -38,7 +41,27 @@ export type Kit = {
 	CanAct: (self: any, t: number) -> boolean,
 	Charges: (self: any) -> { AbilityCharges.AbilityCharges },
 	Ranks: (self: any) -> { number },
+	Weapon: (self: any) -> any,
+	UpgradeLevel: (self: any, kind: string) -> number,
+	Upgrade: (self: any, kind: string) -> boolean, -- no cobra: lo hace la estación
 }
+
+function Common.NewLevels(): Levels
+	return { FireRate = 0, Reload = 0, Damage = 0, Bleed = 0 }
+end
+
+-- Sube un nivel si el arma tiene esa mejora y no está al tope. True si subió.
+function Common.LevelUp(levels: Levels, weapon: any, kind: string): boolean
+	if not table.find(UpgradePreview.Kinds(weapon), kind :: any) then
+		return false
+	end
+	local current = (levels :: any)[kind] :: number
+	if current >= WeaponDefinition.GetUpgrade(weapon, kind :: any).maxLevel then
+		return false
+	end
+	(levels :: any)[kind] = current + 1
+	return true
+end
 
 function Common.Now(): number
 	return workspace:GetServerTimeNow()

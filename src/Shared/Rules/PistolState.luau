@@ -83,6 +83,14 @@ function PistolState.TryFire(self: PistolState, now: number, tolerance: number?)
 	return true, barrel
 end
 
+-- Cambia la cadencia y la recarga (una mejora comprada en plena partida) sin tocar las balas. El próximo disparo y una
+-- recarga en curso pasan a usar los tiempos nuevos.
+function PistolState.SetTimes(self: PistolState, fireInterval: number, reloadTime: number)
+	self._nextFire += fireInterval - self._fireInterval
+	self._fireInterval = fireInterval
+	self._reloadTime = reloadTime
+end
+
 -- Avanza la recarga: llena los cargadores al llegar a su punto y la termina al 100%.
 function PistolState.Update(self: PistolState, now: number)
 	local start = self._reloadStart

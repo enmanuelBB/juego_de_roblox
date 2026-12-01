@@ -39,6 +39,16 @@ describe("AlucardKit", function()
 		expect(hit.SplashStacks).toBe(2)
 	end)
 
+	-- Fase 6: el daño y el sangrado se mejoran por separado en la estación (WeaponState.Damage y BleedPerHit de Unity).
+	it("la explosión sale del daño de la bala mejorada y las pilas del nivel de sangrado", function()
+		local hit = AlucardKit.BulletHit(pistol, 2, ultimate, 20)
+		expect(hit.Splash).toBe(12) -- 60% de 20
+		expect(hit.Stacks).toBe(
+			AbilityDefinition.BoostedBleed(ultimate, WeaponDefinition.BleedPerHitAt(pistol, 2))
+		)
+		expect(hit.Stacks).toBe(6) -- (1 + 2) x 2
+	end)
+
 	it("el robo de vida cura una parte del daño hecho", function()
 		local expected = Mathf.RoundToInt(16 * AbilityDefinition.LifeStealAt(ultimate, 1))
 		expect(AlucardKit.LifeSteal(ultimate, 1, 16)).toBe(expected)

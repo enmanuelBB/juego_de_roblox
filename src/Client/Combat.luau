@@ -11,6 +11,7 @@ local Remotes = require(ReplicatedStorage:WaitForChild("Shared").Net.Remotes)
 local Input = require(script.Parent.Input)
 local CameraController = require(script.Parent.CameraController)
 local KitCommon = require(script.Parent.Kits.Common)
+local Root = require(script.Parent.UI.Root)
 
 local Combat = {}
 
@@ -61,7 +62,7 @@ function Combat.Start()
 			end
 		elseif action == "SwitchCharacter" then
 			Remotes.Get("SelectCharacter"):FireServer(nextCharacter())
-		elseif current then
+		elseif current and not Root.AnyMenuOpen() then -- con un menú abierto, el clic es para el menú
 			current.OnPressed(action)
 		end
 	end)
@@ -70,10 +71,17 @@ function Combat.Start()
 			current.OnReleased(action)
 		end
 	end)
+	-- Al abrir un menú se corta lo que se estaba haciendo (cargar el Zoltraak, colocar el campo).
+	Root.MenuChanged:Connect(function()
+		if current and Root.AnyMenuOpen() then
+			current.Stop()
+			current.Start()
+		end
+	end)
 	player:GetAttributeChangedSignal("Personaje"):Connect(refresh)
 	refresh()
 	RunService.RenderStepped:Connect(function(dt: number)
-		if current then
+		if current and not Root.AnyMenuOpen() then
 			current.Step(dt)
 		end
 	end)

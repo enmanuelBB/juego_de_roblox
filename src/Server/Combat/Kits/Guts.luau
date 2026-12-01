@@ -50,6 +50,7 @@ export type Guts = typeof(setmetatable(
 		_drain: BerserkDrain.BerserkDrain,
 		_rng: Random,
 		_lastShot: Vector3?,
+		_levels: Common.Levels,
 	},
 	Guts
 ))
@@ -72,7 +73,21 @@ function Guts.new(player: Player, ranks: { number }, _bleedLevel: number): Guts
 		_drain = BerserkDrain.new(),
 		_rng = Random.new(),
 		_lastShot = nil,
+		_levels = Common.NewLevels(),
 	}, Guts)
+end
+
+function Guts.Weapon(self: Guts): any
+	return self._sword
+end
+
+function Guts.UpgradeLevel(self: Guts, kind: string): number
+	return (self._levels :: any)[kind] or 0
+end
+
+-- Una mejora de la estación. Cadencia, Aturdir y Daño se leen en cada golpe, así que basta con subir el nivel.
+function Guts.Upgrade(self: Guts, kind: string): boolean
+	return Common.LevelUp(self._levels, self._sword, kind)
 end
 
 function Guts.Charges(self: Guts): { AbilityCharges.AbilityCharges }
@@ -108,7 +123,7 @@ local function swordDamage(self: Guts): number
 	local multiplier = if self._armorOn
 		then AbilityDefinition.BerserkDamageAt(armor(self), self._armorRank)
 		else 1
-	return Common.TestDamage(GutsKit.SwordDamage(self._sword, Common.WeaponLevel, multiplier))
+	return Common.TestDamage(GutsKit.SwordDamage(self._sword, self._levels.Damage, multiplier))
 end
 
 -- ---------------------------------------------------------------- espada
@@ -118,7 +133,7 @@ function Guts.Fire(self: Guts, t: number, _origin: Vector3, direction: Vector3, 
 		return
 	end
 	local cadence = if self._armorOn then armor(self).cadenceMultiplier else 1
-	self._nextSwing = t + GutsKit.SwingInterval(self._sword, Common.WeaponLevel, cadence)
+	self._nextSwing = t + GutsKit.SwingInterval(self._sword, self._levels.FireRate, cadence)
 	-- El daño cae un instante después del clic (hitDelay), desde donde esté Guts en ese momento.
 	self._swing = { At = t + self._sword.hitDelay, Forward = Aim.Flat(self._player, direction) }
 end
@@ -142,7 +157,7 @@ local function swing(self: Guts, forward: Vector3)
 	if empowered then
 		damage = GutsKit.Empower(damage, sword)
 	end
-	local stunChance = SwordDefinition.StunChanceAt(sword, Common.WeaponLevel)
+	local stunChance = SwordDefinition.StunChanceAt(sword, self._levels.Reload)
 	for _, id in targets do
 		EnemyService.Damage(id, damage) -- primero el daño: si muere, Stun lo ignora
 		if empowered or StunRules.Roll(stunChance, self._rng:NextNumber()) then

@@ -24,6 +24,7 @@ local RoundPlanner = require(Shared.Rules.RoundPlanner)
 local WaveBuilder = require(Shared.Rules.WaveBuilder)
 local RateLimiter = require(Shared.Rules.RateLimiter)
 local RunRecords = require(Shared.Rules.RunRecords)
+local VoteTally = require(Shared.Rules.VoteTally)
 local Remotes = require(Shared.Net.Remotes)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Enemies = script.Parent.Parent.Enemies
@@ -38,13 +39,27 @@ local RoundService = {}
 RoundService.GateMaxHealth = 100
 RoundService.Mode = "Normal"
 RoundService.Zone = "zona_vampiro"
-RoundService.FirstRoundDelay = 5 -- segundos desde que hay un jugador listo
-RoundService.BetweenRounds = 5 -- segundos de pausa entre rondas
+-- Fase 6 (proyecto 2, decisiones del usuario): la partida empieza cuando votan todos ("Empezar partida") y, tras una
+-- cuenta atrás corta, la ronda 1; entre rondas hay una pausa de 20 s que se salta si todos los de pie pulsan "Listo".
+RoundService.FirstRoundDelay = 3 -- cuenta atrás tras la votación de inicio
+RoundService.BetweenRounds = 20 -- segundos de pausa entre rondas
 RoundService.SupportedModes = { Normal = true, Endless = true } -- fase 4; los demás modos, más adelante
 
 RoundService.GameStarted = Signal.new()
 RoundService.GameOver = Signal.new()
 RoundService.Restarted = Signal.new()
+-- RoundCleared(ronda): se superó esa ronda (la XP extra de la partida).
+RoundService.RoundCleared = Signal.new()
+
+local PHASES = {
+	Waiting = "Espera",
+	Countdown = "CuentaAtras",
+	Playing = "Ronda",
+	Break = "Pausa",
+	Overtime = "TiempoExtra",
+	Over = "Fin",
+}
+local votes = VoteTally.new()
 
 type State = "Waiting" | "Countdown" | "Playing" | "Break" | "Overtime" | "Over"
 
@@ -143,6 +158,47 @@ local function publish()
 	workspace:SetAttribute("PortonVidaMax", gateMax())
 	workspace:SetAttribute("EnemigosVivos", EnemyService.Alive() + #queue)
 	workspace:SetAttribute("GameOver", state == "Over")
+	workspace:SetAttribute("Fase", PHASES[state])
+	local timed = state == "Countdown" or state == "Break"
+	workspace:SetAttribute("PausaTermina", if timed then workspace:GetServerTimeNow() + timer else nil)
+	local voting = state == "Waiting" or state == "Break"
+	local eligible = if state == "Waiting" then RoundService.StartVoters() else RoundService.ReadyVoters()
+	workspace:SetAttribute("Votos", if voting then votes:Count(eligible) else nil)
+	workspace:SetAttribute("VotosNecesarios", if voting then #eligible else nil)
+	for _, player in Players:GetPlayers() do
+		player:SetAttribute("Voto", voting and votes:Has(player))
+	end
+end
+
+-- Quién vota "Empezar partida": todos los jugadores con el perfil cargado.
+function RoundService.StartVoters(): { Player }
+	local out = {}
+	for _, player in Players:GetPlayers() do
+		if PlayerData.Get(player) ~= nil then
+			table.insert(out, player)
+		end
+	end
+	return out
+end
+
+-- Quién vota "Listo" en la pausa: los de pie (un caído no traba la votación).
+function RoundService.ReadyVoters(): { Player }
+	local out = {}
+	for _, player in RoundService.StartVoters() do
+		if player:GetAttribute("Caido") ~= true then
+			table.insert(out, player)
+		end
+	end
+	return out
+end
+
+function RoundService.IsBreak(): boolean
+	return state == "Break"
+end
+
+-- La fase en texto ("Espera", "CuentaAtras", "Ronda", "Pausa", "TiempoExtra", "Fin"), como el atributo Fase.
+function RoundService.Phase(): string
+	return PHASES[state]
 end
 
 -- True desde que empieza la primera ronda (en Unity, las habilidades solo se usan desde la primera oleada).
@@ -182,6 +238,7 @@ local function startRound()
 	finalRound = plan.IsFinalRound
 	mainBossRound = plan.IsMainBoss
 	state = "Playing"
+	votes:Clear()
 	if round == firstRound then
 		startedAt = os.clock()
 		kills = 0
@@ -251,8 +308,8 @@ local function restart()
 	configure()
 	overtimeSeconds = 0
 	gateHealth = gateMax()
-	state = "Countdown"
-	timer = RoundService.FirstRoundDelay
+	state = "Waiting"
+	votes:Clear()
 	startedAt = nil
 	kills = 0
 	for _, player in Players:GetPlayers() do
@@ -263,6 +320,7 @@ local function restart()
 end
 
 local function roundCleared()
+	RoundService.RoundCleared:Fire(round)
 	if mainBossRound then
 		eachProfile(function(data)
 			RunRecords.MainBossDefeated(data, zone)
@@ -276,20 +334,22 @@ local function roundCleared()
 	else
 		state = "Break"
 		timer = RoundService.BetweenRounds
+		votes:Clear()
 	end
 end
 
 local function step(dt: number)
 	if state == "Waiting" then
-		for _, player in Players:GetPlayers() do
-			if PlayerData.Get(player) ~= nil then
-				configure()
-				gateHealth = gateMax()
-				state = "Countdown"
-				timer = RoundService.FirstRoundDelay
-				break
-			end
+		-- Ya no empieza sola: espera a que voten todos (botón "Empezar partida").
+		if votes:Complete(RoundService.StartVoters()) then
+			configure()
+			gateHealth = gateMax()
+			state = "Countdown"
+			timer = RoundService.FirstRoundDelay
+			votes:Clear()
 		end
+	elseif state == "Break" and votes:Complete(RoundService.ReadyVoters()) then
+		startRound() -- todos los de pie pulsaron "Listo": se salta lo que quedaba de pausa
 	elseif state == "Countdown" or state == "Break" then
 		timer -= dt
 		if timer <= 0 then
@@ -355,6 +415,27 @@ function RoundService.Start()
 	local limiters: { [Player]: RateLimiter.RateLimiter } = {}
 	Players.PlayerRemoving:Connect(function(player)
 		limiters[player] = nil
+	end)
+	local voteLimiters: { [Player]: RateLimiter.RateLimiter } = {}
+	local function onVote(player: Player, phase: string)
+		local limiter = voteLimiters[player] or RateLimiter.new(3, 3)
+		voteLimiters[player] = limiter
+		if limiter:Allow(os.clock()) and state == phase then
+			votes:Toggle(player)
+			publish()
+		end
+	end
+	Remotes.Get("VoteStart").OnServerEvent:Connect(function(player: Player)
+		onVote(player, "Waiting")
+	end)
+	Remotes.Get("VoteReady").OnServerEvent:Connect(function(player: Player)
+		if player:GetAttribute("Caido") ~= true then
+			onVote(player, "Break")
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		votes:Remove(player)
+		voteLimiters[player] = nil
 	end)
 	Remotes.Get("Restart").OnServerEvent:Connect(function(player: Player)
 		local limiter = limiters[player] or RateLimiter.new(2, 2)

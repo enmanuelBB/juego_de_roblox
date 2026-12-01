@@ -99,6 +99,16 @@ function Frieren.new(player: Player, ranks: { number }, _bleedLevel: number): Fr
 	}, Frieren)
 end
 
+-- Rangos nuevos de la partida (fase 6). El rayo conserva el enfriamiento del bastón (con su nivel de Maná).
+function Frieren.SetRanks(self: Frieren, ranks: { number }, _bleedLevel: number)
+	self._ranks = table.clone(ranks)
+	local override = {}
+	if self._beamSlot then
+		override[self._beamSlot] = StaffDefinition.AbilityCooldownAt(self._staff, self._levels.Reload)
+	end
+	Common.ApplyRanks(self._charges, self._abilities, self._ranks, override)
+end
+
 function Frieren.Weapon(self: Frieren): any
 	return self._staff
 end

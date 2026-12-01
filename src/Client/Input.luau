@@ -24,6 +24,7 @@ export type Action =
 	| "ToggleView"
 	| "Restart"
 	| "SwitchCharacter"
+	| "Upgrades"
 
 -- Pressed(action) y Released(action)
 Input.Pressed = Signal.new()
@@ -43,6 +44,7 @@ local SPECS: { Spec } = {
 	{ Name = "ToggleView", Keys = { Enum.KeyCode.V, Enum.KeyCode.ButtonR3 } },
 	{ Name = "Restart", Keys = { Enum.KeyCode.Return, Enum.KeyCode.ButtonStart }, Touch = "Reiniciar" },
 	{ Name = "SwitchCharacter", Keys = { Enum.KeyCode.C } },
+	{ Name = "Upgrades", Keys = { Enum.KeyCode.M, Enum.KeyCode.ButtonSelect } },
 }
 
 local touchGui: ScreenGui
@@ -61,6 +63,19 @@ end
 
 local function showTouch()
 	touchGui.Enabled = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+-- Ctrl (teclado) o L1 (mando) apretados: Q/E/F suben la habilidad en vez de lanzarla (estilo LoL, fase 6).
+function Input.IsModifierHeld(): boolean
+	return UserInputService:IsKeyDown(Enum.KeyCode.LeftControl)
+		or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)
+		or UserInputService:IsGamepadButtonDown(Enum.UserInputType.Gamepad1, Enum.KeyCode.ButtonL1)
+end
+
+-- El botón táctil de una acción (para poner encima el "+" de subir habilidad), o nil.
+function Input.TouchButton(label: string): GuiButton?
+	local button = touchGui and touchGui:FindFirstChild(label)
+	return if button and button:IsA("GuiButton") then button else nil
 end
 
 -- La acción sigue apretada (mantener el clic repite el golpe de la espada o el disparo básico).

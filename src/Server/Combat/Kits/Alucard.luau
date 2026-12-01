@@ -78,6 +78,13 @@ function Alucard.new(player: Player, ranks: { number }, bleedLevel: number): Alu
 	}, Alucard)
 end
 
+-- Rangos nuevos de la partida (subir Q/E/F o el sangrado, fase 6). La definitiva toma el rango nuevo al lanzarla.
+function Alucard.SetRanks(self: Alucard, ranks: { number }, bleedLevel: number)
+	self._ranks = table.clone(ranks)
+	self._bleedCap = BleedStacks.CapForLevel(bleedLevel)
+	Common.ApplyRanks(self._charges, self._abilities, self._ranks)
+end
+
 function Alucard.Weapon(_self: Alucard): any
 	return weapon()
 end

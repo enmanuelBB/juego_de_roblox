@@ -18,7 +18,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameData = require(Shared.Data.GameData)
 local RateLimiter = require(Shared.Rules.RateLimiter)
 local UpgradeType = require(Shared.Data.UpgradeType)
-local Progression = require(Shared.Rules.Progression)
 local Remotes = require(Shared.Net.Remotes)
 
 local Server = script.Parent.Parent
@@ -28,6 +27,7 @@ local PlayerData = require(Server.Save.PlayerData)
 local PlayerLife = require(script.Parent.PlayerLife)
 local Common = require(script.Parent.Kits.Common)
 local Souls = require(script.Parent.Souls)
+local RunProgress = require(Server.Run.RunProgress)
 
 local PlayerCombat = {}
 
@@ -49,47 +49,17 @@ type State = {
 		Reload: RateLimiter.RateLimiter,
 		Charge: RateLimiter.RateLimiter,
 		Select: RateLimiter.RateLimiter,
+		Spend: RateLimiter.RateLimiter,
 	},
 }
 
 local states: { [Player]: State } = {}
 
--- Rangos de Q/E/F y nivel de sangrado: los del perfil (topados por el nivel del personaje) o los de prueba en Studio.
-local function ranksOf(player: Player, characterId: string): ({ number }, number)
-	local abilities = Common.Abilities(characterId)
-	local data = PlayerData.Get(player)
-	local save = data and data.characters and data.characters[characterId]
-	local ranks = { 0, 0, 0 }
-	local bleedLevel = 1
-	if save then
-		for slot = 1, 3 do
-			local ability = abilities[slot]
-			local rank = save.abilityRanks and save.abilityRanks[slot] or 0
-			ranks[slot] = if ability
-				then math.min(rank, Progression.RankCapForLevel(ability.kind, save.level or 1))
-				else 0
-		end
-		bleedLevel = save.bleedLevel or 1
-	end
-	if RunService:IsStudio() then
-		local testRanks = workspace:GetAttribute("RangosDePrueba")
-		if type(testRanks) == "string" then
-			local slot = 0
-			for value in string.gmatch(testRanks, "[^,]+") do
-				slot += 1
-				local ability = abilities[slot]
-				local rank = tonumber(value)
-				if ability and rank then
-					ranks[slot] = math.clamp(math.floor(rank), 0, Progression.MaxRank(ability.kind))
-				end
-			end
-		end
-		local testBleed = workspace:GetAttribute("NivelSangradoDePrueba")
-		if type(testBleed) == "number" then
-			bleedLevel = math.max(1, math.floor(testBleed))
-		end
-	end
-	return ranks, bleedLevel
+-- Rangos de Q/E/F y nivel de sangrado: los de la partida (RunProgress; fase 6, proyecto 2: las habilidades se
+-- desbloquean y suben dentro de la partida). Copias: el kit guarda las suyas.
+local function ranksOf(player: Player): ({ number }, number)
+	local run = RunProgress.Get(player)
+	return table.clone(run.abilityRanks), run.bleedLevel
 end
 
 -- Un personaje que el jugador puede usar: existe, tiene kit y está en su perfil.
@@ -109,7 +79,7 @@ local function selectedOf(player: Player): string
 end
 
 local function buildKit(player: Player, characterId: string): any
-	local ranks, bleedLevel = ranksOf(player, characterId)
+	local ranks, bleedLevel = ranksOf(player)
 	PlayerLife.SetCharacter(player, characterId)
 	return KITS[characterId].new(player, ranks, bleedLevel)
 end
@@ -128,6 +98,7 @@ local function stateOf(player: Player): State?
 				Reload = RateLimiter.new(2, 2),
 				Charge = RateLimiter.new(10, 4),
 				Select = RateLimiter.new(2, 2),
+				Spend = RateLimiter.new(5, 3),
 			},
 		}
 		states[player] = state
@@ -263,6 +234,7 @@ local function onSelect(player: Player, id: any)
 	end
 	state.Kit:Stop("switch")
 	clearPublished(player, state)
+	RunProgress.Reset(player) -- el personaje nuevo empieza la partida en nivel 1
 	data.selectedCharacter = id
 	state.CharacterId = id
 	state.Kit = buildKit(player, id)
@@ -270,6 +242,19 @@ local function onSelect(player: Player, id: any)
 	if #PlayerCombat.PlayersWith("guts") == 0 then
 		Souls.Clear()
 	end
+end
+
+-- Subir Q, E, F (1 a 3) o el sangrado ("bleed") con un punto de nivel de partida: en cualquier fase salvo el Game
+-- Over (también en plena ronda, con Ctrl+Q/E/F o el "+" táctil, decisión del usuario), de pie.
+local function onSpend(player: Player, target: any)
+	local state = stateOf(player)
+	if state == nil or not state.Limits.Spend:Allow(os.clock()) then
+		return
+	end
+	if RoundService.IsOver() or PlayerLife.IsDown(player) then
+		return
+	end
+	RunProgress.TrySpend(player, target, state.CharacterId)
 end
 
 local function step(dt: number)
@@ -283,6 +268,7 @@ end
 
 -- Rehace el estado de todos (cargas llenas, nada en curso) al reiniciar la partida.
 local function resetAll()
+	RunProgress.ResetAll() -- antes de rehacer los kits: empiezan con los rangos de una partida nueva
 	for player, state in states do
 		state.Kit:Stop("reset")
 		state.Kit = buildKit(player, state.CharacterId)
@@ -335,6 +321,15 @@ function PlayerCombat.Start()
 	Remotes.Get("CastAbility").OnServerEvent:Connect(onCast)
 	Remotes.Get("Charge").OnServerEvent:Connect(onCharge)
 	Remotes.Get("SelectCharacter").OnServerEvent:Connect(onSelect)
+	Remotes.Get("SpendAbilityPoint").OnServerEvent:Connect(onSpend)
+	RunProgress.RanksChanged:Connect(function(player: Player)
+		local state = states[player]
+		if state then
+			local ranks, bleedLevel = ranksOf(player)
+			state.Kit:SetRanks(ranks, bleedLevel)
+			publish(player, state, Common.Now())
+		end
+	end)
 	EnemyService.PlayerHit:Connect(function(player: Player, damage: number)
 		PlayerLife.Damage(player, damage)
 	end)

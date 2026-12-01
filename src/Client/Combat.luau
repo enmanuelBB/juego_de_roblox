@@ -24,6 +24,8 @@ local KITS: { [string]: KitCommon.ClientKit } = {
 	maga = require(script.Parent.Kits.Frieren),
 }
 
+local SLOTS: { [string]: number } = { Ability1 = 1, Ability2 = 2, Ability3 = 3 }
+
 local player = Players.LocalPlayer
 local current: KitCommon.ClientKit? = nil
 
@@ -57,9 +59,18 @@ function Combat.Start()
 		if action == "ToggleView" then
 			CameraController.Toggle()
 		elseif action == "Restart" then
-			if workspace:GetAttribute("GameOver") == true then
+			-- Enter: votar para empezar, "Listo" en la pausa o reiniciar tras el Game Over (fase 6).
+			local phase = workspace:GetAttribute("Fase")
+			if phase == "Fin" then
 				Remotes.Get("Restart"):FireServer()
+			elseif phase == "Espera" then
+				Remotes.Get("VoteStart"):FireServer()
+			elseif phase == "Pausa" then
+				Remotes.Get("VoteReady"):FireServer()
 			end
+		elseif SLOTS[action] and Input.IsModifierHeld() then
+			-- Ctrl+Q/E/F (o L1 + botón): subir la habilidad con un punto de nivel, sin lanzarla (estilo LoL).
+			Remotes.Get("SpendAbilityPoint"):FireServer(SLOTS[action])
 		elseif action == "SwitchCharacter" then
 			Remotes.Get("SelectCharacter"):FireServer(nextCharacter())
 		elseif current and not Root.AnyMenuOpen() then -- con un menú abierto, el clic es para el menú

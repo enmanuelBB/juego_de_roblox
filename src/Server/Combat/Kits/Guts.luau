@@ -77,6 +77,12 @@ function Guts.new(player: Player, ranks: { number }, _bleedLevel: number): Guts
 	}, Guts)
 end
 
+-- Rangos nuevos de la partida (fase 6). La armadura puesta conserva el rango con que se la puso.
+function Guts.SetRanks(self: Guts, ranks: { number }, _bleedLevel: number)
+	self._ranks = table.clone(ranks)
+	Common.ApplyRanks(self._charges, self._abilities, self._ranks)
+end
+
 function Guts.Weapon(self: Guts): any
 	return self._sword
 end

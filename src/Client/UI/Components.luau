@@ -61,9 +61,12 @@ export type ButtonProps = {
 	Enabled: any?, -- boolean o estado de Fusion (true por defecto)
 	OnClick: () -> (),
 	Size: UDim2?,
+	Position: UDim2?,
+	AnchorPoint: Vector2?,
 	LayoutOrder: number?,
 	Name: string?,
 	Color: Color3?,
+	TextColor: Color3?, -- color del texto habilitado (por defecto, el del tema)
 }
 
 -- Un botón que se puede elegir con el mando (Selectable). Deshabilitado: gris y no hace nada.
@@ -80,13 +83,15 @@ function Components.Button(scope: any, props: ButtonProps): any
 		Name = props.Name or "Boton",
 		Size = props.Size or UDim2.new(1, 0, 0, Theme.ButtonHeight),
 		LayoutOrder = props.LayoutOrder or 0,
+		Position = props.Position or UDim2.new(),
+		AnchorPoint = props.AnchorPoint or Vector2.zero,
 		AutoButtonColor = false,
 		Selectable = isEnabled,
 		Text = props.Text,
 		FontFace = Theme.FontBold,
 		TextSize = Theme.TextSize,
 		TextColor3 = scope:Computed(function(use: any): Color3
-			return if use(isEnabled) then Theme.Text else Theme.DisabledText
+			return if use(isEnabled) then (props.TextColor or Theme.Text) else Theme.DisabledText
 		end),
 		BackgroundColor3 = scope:Computed(function(use: any): Color3
 			if not use(isEnabled) then

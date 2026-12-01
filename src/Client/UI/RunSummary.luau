@@ -1,8 +1,8 @@
 --!strict
 -- Resumen de la partida en el Game Over (fase 6, proyecto 1). Lo arma el servidor en el atributo Resumen (JSON) de
--- cada jugador: ronda, tiempo extra, duración, enemigos derrotados del equipo, oro ganado y mejoras compradas. Las filas
--- de XP y niveles llegan con el proyecto 2. Sigue a GameOverScreenUI.cs de Unity, sin la cámara lenta ni la animación
--- de los números (por ahora). "Reiniciar" (o Enter) pide reiniciar, como el HUD de prueba.
+-- cada jugador: ronda, tiempo extra, duración, enemigos derrotados del equipo, oro ganado, mejoras compradas y, desde
+-- el proyecto 2, el nivel de partida, la XP, el nivel del personaje y los puntos de árbol. Sigue a
+-- GameOverScreenUI.cs de Unity, sin la cámara lenta ni la animación de los números (por ahora). "Reiniciar" (o Enter) pide reiniciar, como el HUD de prueba.
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Fusion = require(ReplicatedStorage.Packages.Fusion)
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RunStats = require(Shared.Rules.RunStats)
+local GameData = require(Shared.Data.GameData)
 local Remotes = require(Shared.Net.Remotes)
 local Theme = require(script.Parent.Theme)
 local Components = require(script.Parent.Components)
@@ -56,6 +57,15 @@ local function row(scope: any, order: number, label: string, value: string, high
 	})
 end
 
+-- "Guts: sube del nivel 4 al 6" (RunStats.Format.Level, como el resumen de Unity).
+local function characterLine(data: { [string]: any }): string
+	local id = player:GetAttribute("Personaje")
+	local def = if type(id) == "string" then GameData.Character(id) else nil
+	local from = tonumber(data.charLevelFrom) or 1
+	local to = tonumber(data.charLevelTo) or from
+	return RunStats.Format.Level(if def then def.displayName else "Personaje", from, to)
+end
+
 local function hide()
 	if panelScope then
 		panelScope:doCleanup()
@@ -74,7 +84,7 @@ local function show(data: { [string]: any })
 	end
 	local restart = Components.Button(scope, {
 		Name = "Reiniciar",
-		LayoutOrder = 10,
+		LayoutOrder = 20,
 		Text = "Reiniciar (Enter)",
 		Size = UDim2.fromOffset(ROW_WIDTH, Theme.ButtonHeight),
 		Color = Theme.Accent,
@@ -106,6 +116,10 @@ local function show(data: { [string]: any })
 			row(scope, 4, "Enemigos derrotados (equipo)", GoldHud.Money(tonumber(data.kills) or 0)),
 			row(scope, 5, "Oro ganado", GoldHud.Money(tonumber(data.gold) or 0), true),
 			row(scope, 6, "Mejoras compradas", tostring(tonumber(data.upgrades) or 0)),
+			row(scope, 7, "Nivel de partida", tostring(tonumber(data.runLevel) or 1)),
+			row(scope, 8, "XP ganada", GoldHud.Money(tonumber(data.xp) or 0)),
+			row(scope, 9, "Personaje", characterLine(data)),
+			row(scope, 10, "Puntos de árbol", `+{tonumber(data.treePoints) or 0}`, true),
 			restart,
 		},
 	})

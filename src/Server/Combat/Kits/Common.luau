@@ -43,7 +43,8 @@ export type Kit = {
 	Ranks: (self: any) -> { number },
 	Weapon: (self: any) -> any,
 	UpgradeLevel: (self: any, kind: string) -> number,
-	Upgrade: (self: any, kind: string) -> boolean, -- no cobra: lo hace la estación
+	Upgrade: (self: any, kind: string) -> boolean, -- no cobra: lo hace WeaponUpgrades
+	SetRanks: (self: any, ranks: { number }, bleedLevel: number) -> (),
 }
 
 function Common.NewLevels(): Levels
@@ -96,6 +97,24 @@ function Common.Charges(
 		charges[slot] = c
 	end
 	return charges
+end
+
+-- Rangos nuevos a mitad de partida (fase 6, proyecto 2): cambia el enfriamiento de cada habilidad sin llenar ni
+-- vaciar sus cargas (la que se está recargando termina igual; las siguientes usan el tiempo nuevo).
+function Common.ApplyRanks(
+	charges: { AbilityCharges.AbilityCharges },
+	abilities: { any },
+	ranks: { number },
+	override: { [number]: number }?
+)
+	for slot = 1, 3 do
+		local ability = abilities[slot]
+		local cooldown = if override and override[slot]
+			then override[slot]
+			elseif ability then AbilityDefinition.CooldownAt(ability, math.max(1, ranks[slot]))
+			else 0
+		charges[slot]:SetRecharge(cooldown)
+	end
 end
 
 -- Hora del servidor en que vuelve a estar lista la habilidad (0 si lo está), para el atributo ListoEn<slot>.

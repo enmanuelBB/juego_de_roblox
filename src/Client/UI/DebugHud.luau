@@ -127,7 +127,7 @@ function DebugHud.Start()
 	label.Font = Enum.Font.Code
 	label.TextSize = 16
 	label.AutomaticSize = Enum.AutomaticSize.XY
-	label.Position = UDim2.fromOffset(16, 16)
+	label.Position = UDim2.fromOffset(16, 140) -- debajo de la barra de arriba (fase 6)
 	label.Parent = gui
 
 	local crosshair = Instance.new("TextLabel")

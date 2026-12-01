@@ -19,6 +19,9 @@ export type Name =
 	| "Charge"
 	| "SelectCharacter"
 	| "BuyUpgrade"
+	| "VoteStart"
+	| "VoteReady"
+	| "SpendAbilityPoint"
 
 local FOLDER = "Remotes"
 
@@ -57,7 +60,9 @@ end
 --   target: el enemigo apuntado (Disparo pesado) o un punto (campo de flores al confirmar).
 -- Charge(phase: "begin" | "release" | "cancel", origin: Vector3?, direction: Vector3?, point: Vector3?) (Zoltraak)
 -- SelectCharacter(id: string) (tecla C, provisional hasta la pantalla de selección)
--- BuyUpgrade(kind: "FireRate" | "Reload" | "Damage" | "Bleed") (estación de mejoras, fase 6)
+-- BuyUpgrade(kind: "FireRate" | "Reload" | "Damage" | "Bleed") (mejoras de arma, solo en la pausa, fase 6)
+-- VoteStart() y VoteReady(): votar (o quitar el voto) para empezar la partida y para saltar la pausa (fase 6)
+-- SpendAbilityPoint(target: 1 | 2 | 3 | "bleed"): subir Q, E, F o el sangrado con un punto de nivel de partida
 -- Restart()
 -- Servidor → clientes (fase 4): ProjectileLaunched(id, origen, velocidad, radio, esJefe) y ProjectileGone(id),
 -- todo en studs.

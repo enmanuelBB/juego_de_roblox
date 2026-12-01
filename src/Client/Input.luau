@@ -3,6 +3,8 @@
 -- cada una, la tecla, el botón del mando y el botón táctil. Las mismas teclas que Unity (notas/ATAJOS_DE_TECLADO.md):
 -- clic izquierdo dispara, R recarga, Q/E/F las habilidades (mando: botón este, cruceta arriba y cruceta abajo), V cambia
 -- de cámara. Enter reinicia tras el Game Over (solo en esta fase de prueba).
+-- Fase 5: clic derecho (Aim) para el disparo básico de Frieren y cancelar el campo de flores; C (SwitchCharacter,
+-- provisional, sin botón táctil) cambia de personaje; Released(action) e IsHeld(action) para mantener o cargar.
 -- Botones táctiles provisionales, sin diseño; solo se ven cuando la entrada preferida es táctil.
 
 local Players = game:GetService("Players")
@@ -12,21 +14,35 @@ local Signal = require(game:GetService("ReplicatedStorage").Packages.Signal)
 
 local Input = {}
 
-export type Action = "Fire" | "Reload" | "Ability1" | "Ability2" | "Ability3" | "ToggleView" | "Restart"
+export type Action =
+	"Fire"
+	| "Aim"
+	| "Reload"
+	| "Ability1"
+	| "Ability2"
+	| "Ability3"
+	| "ToggleView"
+	| "Restart"
+	| "SwitchCharacter"
 
--- Pressed(action)
+-- Pressed(action) y Released(action)
 Input.Pressed = Signal.new()
+Input.Released = Signal.new()
+
+local held: { [string]: boolean } = {}
 
 type Spec = { Name: Action, Keys: { Enum.KeyCode }, Touch: string? }
 
 local SPECS: { Spec } = {
 	{ Name = "Fire", Keys = { Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2 }, Touch = "Disparar" },
+	{ Name = "Aim", Keys = { Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2 }, Touch = "Básico" },
 	{ Name = "Reload", Keys = { Enum.KeyCode.R, Enum.KeyCode.ButtonX }, Touch = "Recargar" },
 	{ Name = "Ability1", Keys = { Enum.KeyCode.Q, Enum.KeyCode.ButtonB }, Touch = "Q" },
 	{ Name = "Ability2", Keys = { Enum.KeyCode.E, Enum.KeyCode.DPadUp }, Touch = "E" },
 	{ Name = "Ability3", Keys = { Enum.KeyCode.F, Enum.KeyCode.DPadDown }, Touch = "F" },
 	{ Name = "ToggleView", Keys = { Enum.KeyCode.V, Enum.KeyCode.ButtonR3 } },
 	{ Name = "Restart", Keys = { Enum.KeyCode.Return, Enum.KeyCode.ButtonStart }, Touch = "Reiniciar" },
+	{ Name = "SwitchCharacter", Keys = { Enum.KeyCode.C } },
 }
 
 local touchGui: ScreenGui
@@ -45,6 +61,11 @@ end
 
 local function showTouch()
 	touchGui.Enabled = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+-- La acción sigue apretada (mantener el clic repite el golpe de la espada o el disparo básico).
+function Input.IsHeld(action: Action): boolean
+	return held[action] == true
 end
 
 function Input.Start()
@@ -74,7 +95,14 @@ function Input.Start()
 		end
 		action.Pressed:Connect(function()
 			if UserInputService:GetFocusedTextBox() == nil then
+				held[spec.Name] = true
 				Input.Pressed:Fire(spec.Name)
+			end
+		end)
+		action.Released:Connect(function()
+			if held[spec.Name] then
+				held[spec.Name] = nil
+				Input.Released:Fire(spec.Name)
 			end
 		end)
 		action.Parent = context

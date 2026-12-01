@@ -6,6 +6,9 @@
 -- Caído (ReviveRules, decisión del usuario 2026-11-29): con 0 queda en el suelo (atributo `Caido`), quieto, los
 -- enemigos lo ignoran y aparece un círculo; otro jugador dentro del círculo lo revive (`ReviveProgreso` 0-1). Si nadie
 -- lo revive a tiempo, o si juega solo, reaparece con la vida llena en el SpawnLocation (delante del portón).
+-- Fase 5: la vida máxima y la velocidad son las del personaje de cada jugador (SetCharacter); la invulnerabilidad
+-- cuenta fuentes ("niebla", "embestida") para que una no apague a la otra; la armadura de Guts baja el daño recibido
+-- (SetDamageTakenMultiplier) y drena vida sin matar (Drain, que ignora la invulnerabilidad como Health.Drain de Unity).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,16 +19,22 @@ local GameData = require(Shared.Data.GameData)
 local ReviveRules = require(Shared.Rules.ReviveRules)
 local Units = require(Shared.Util.Units)
 local Mathf = require(Shared.Util.Mathf)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 
 local PlayerLife = {}
 
-PlayerLife.CharacterId = "alucard" -- fase 3: solo Alucard
+PlayerLife.DefaultCharacter = "alucard"
+
+-- Downed(player): acaba de caer.
+PlayerLife.Downed = Signal.new()
 
 type Life = {
+	CharacterId: string,
 	Downed: ReviveRules.Downed?,
 	Respawning: boolean, -- esperando el personaje nuevo: sigue caído (los enemigos lo ignoran) hasta CharacterAdded
 	Circle: BasePart?,
-	Invulnerable: boolean,
+	Invulnerable: { [string]: boolean }, -- fuentes activas
+	DamageTaken: number,
 	SpeedMultiplier: number,
 }
 
@@ -35,17 +44,25 @@ local function now(): number
 	return workspace:GetServerTimeNow()
 end
 
-local function character()
-	return GameData.Character(PlayerLife.CharacterId)
-end
-
 local function lifeOf(player: Player): Life
 	local life = lives[player]
 	if life == nil then
-		life = { Downed = nil, Respawning = false, Circle = nil, Invulnerable = false, SpeedMultiplier = 1 }
+		life = {
+			CharacterId = PlayerLife.DefaultCharacter,
+			Downed = nil,
+			Respawning = false,
+			Circle = nil,
+			Invulnerable = {},
+			DamageTaken = 1,
+			SpeedMultiplier = 1,
+		}
 		lives[player] = life
 	end
 	return life
+end
+
+local function characterOf(player: Player)
+	return GameData.Character(lifeOf(player).CharacterId)
 end
 
 local function humanoidOf(player: Player): Humanoid?
@@ -69,7 +86,7 @@ local function applySpeed(player: Player)
 		humanoid.WalkSpeed = 0
 		humanoid.JumpHeight = 0
 	else
-		humanoid.WalkSpeed = Units.ToStuds(character().moveSpeed) * life.SpeedMultiplier
+		humanoid.WalkSpeed = Units.ToStuds(characterOf(player).moveSpeed) * life.SpeedMultiplier
 		humanoid.JumpHeight = 7.2 -- el de Roblox por defecto
 	end
 end
@@ -88,7 +105,7 @@ local function clearDowned(player: Player)
 end
 
 local function fullHealth(player: Player)
-	local max = character().maxHealth
+	local max = characterOf(player).maxHealth
 	player:SetAttribute("VidaMax", max)
 	player:SetAttribute("Vida", max)
 end
@@ -110,8 +127,43 @@ function PlayerLife.IsDown(player: Player): boolean
 	return lifeOf(player).Downed ~= nil
 end
 
-function PlayerLife.SetInvulnerable(player: Player, on: boolean)
-	lifeOf(player).Invulnerable = on
+-- Cambia el personaje del jugador: vida llena con su máximo y su velocidad.
+function PlayerLife.SetCharacter(player: Player, characterId: string)
+	local life = lifeOf(player)
+	life.CharacterId = characterId
+	table.clear(life.Invulnerable)
+	life.DamageTaken = 1
+	life.SpeedMultiplier = 1
+	fullHealth(player)
+	applySpeed(player)
+end
+
+-- Enciende o apaga una fuente de invulnerabilidad ("niebla", "embestida"). Es invulnerable mientras quede alguna.
+function PlayerLife.SetInvulnerable(player: Player, source: string, on: boolean)
+	local sources = lifeOf(player).Invulnerable
+	if on then
+		sources[source] = true
+	else
+		sources[source] = nil
+	end
+end
+
+function PlayerLife.IsInvulnerable(player: Player): boolean
+	return next(lifeOf(player).Invulnerable) ~= nil
+end
+
+-- Multiplicador del daño recibido (la armadura de Guts: 0,5 = la mitad). 1 = normal.
+function PlayerLife.SetDamageTakenMultiplier(player: Player, multiplier: number)
+	lifeOf(player).DamageTaken = multiplier
+end
+
+-- Quita vida sin bajar de 1 (el drenaje de la armadura). Ignora la invulnerabilidad, como Health.Drain de Unity.
+function PlayerLife.Drain(player: Player, amount: number)
+	if amount <= 0 or PlayerLife.IsDown(player) then
+		return
+	end
+	local current = (player:GetAttribute("Vida") :: number?) or characterOf(player).maxHealth
+	player:SetAttribute("Vida", math.max(1, current - math.floor(amount)))
 end
 
 function PlayerLife.SetSpeedMultiplier(player: Player, multiplier: number)
@@ -123,7 +175,7 @@ function PlayerLife.Heal(player: Player, amount: number)
 	if amount <= 0 or PlayerLife.IsDown(player) then
 		return
 	end
-	local max = (player:GetAttribute("VidaMax") :: number?) or character().maxHealth
+	local max = (player:GetAttribute("VidaMax") :: number?) or characterOf(player).maxHealth
 	local current = (player:GetAttribute("Vida") :: number?) or max
 	player:SetAttribute("Vida", math.min(max, current + amount))
 end
@@ -132,6 +184,8 @@ local function goDown(player: Player)
 	local life = lifeOf(player)
 	local solo = #Players:GetPlayers() <= 1
 	life.Downed = ReviveRules.new(now(), solo)
+	table.clear(life.Invulnerable)
+	life.DamageTaken = 1
 	player:SetAttribute("Caido", true)
 	player:SetAttribute("ReviveProgreso", 0)
 	applySpeed(player)
@@ -153,15 +207,17 @@ local function goDown(player: Player)
 		circle.Parent = workspace
 		life.Circle = circle
 	end
+	PlayerLife.Downed:Fire(player)
 end
 
 function PlayerLife.Damage(player: Player, amount: number)
 	local life = lifeOf(player)
-	if amount <= 0 or life.Invulnerable or life.Downed then
+	if amount <= 0 or next(life.Invulnerable) ~= nil or life.Downed then
 		return
 	end
-	local current = (player:GetAttribute("Vida") :: number?) or character().maxHealth
-	local after = math.max(0, current - amount)
+	local taken = math.max(1, Mathf.RoundToInt(amount * life.DamageTaken))
+	local current = (player:GetAttribute("Vida") :: number?) or characterOf(player).maxHealth
+	local after = math.max(0, current - taken)
 	player:SetAttribute("Vida", after)
 	if after <= 0 then
 		goDown(player)
@@ -172,7 +228,8 @@ end
 function PlayerLife.ResetAll()
 	for _, player in Players:GetPlayers() do
 		local life = lifeOf(player)
-		life.Invulnerable = false
+		table.clear(life.Invulnerable)
+		life.DamageTaken = 1
 		life.SpeedMultiplier = 1
 		clearDowned(player)
 		fullHealth(player)
@@ -202,7 +259,7 @@ local function step(dt: number)
 			downed:Advance(dt, helper)
 			player:SetAttribute("ReviveProgreso", downed:Progress())
 			if downed:IsRevived() then
-				local max = (player:GetAttribute("VidaMax") :: number?) or character().maxHealth
+				local max = (player:GetAttribute("VidaMax") :: number?) or characterOf(player).maxHealth
 				clearDowned(player)
 				player:SetAttribute(
 					"Vida",

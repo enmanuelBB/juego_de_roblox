@@ -9,7 +9,15 @@ local RunService = game:GetService("RunService")
 
 local Remotes = {}
 
-export type Name = "Fire" | "Reload" | "CastAbility" | "Restart" | "ProjectileLaunched" | "ProjectileGone"
+export type Name =
+	"Fire"
+	| "Reload"
+	| "CastAbility"
+	| "Restart"
+	| "ProjectileLaunched"
+	| "ProjectileGone"
+	| "Charge"
+	| "SelectCharacter"
 
 local FOLDER = "Remotes"
 
@@ -44,7 +52,10 @@ end
 
 -- Fire(origin: Vector3, direction: Vector3, enemyId: number?)
 -- Reload()
--- CastAbility(slot: number, origin: Vector3?, direction: Vector3?, enemyId: number?)
+-- CastAbility(slot: number, origin: Vector3?, direction: Vector3?, target: number | Vector3 | nil)
+--   target: el enemigo apuntado (Disparo pesado) o un punto (campo de flores al confirmar).
+-- Charge(phase: "begin" | "release" | "cancel", origin: Vector3?, direction: Vector3?, point: Vector3?) (Zoltraak)
+-- SelectCharacter(id: string) (tecla C, provisional hasta la pantalla de selección)
 -- Restart()
 -- Servidor → clientes (fase 4): ProjectileLaunched(id, origen, velocidad, radio, esJefe) y ProjectileGone(id),
 -- todo en studs.

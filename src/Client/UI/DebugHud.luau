@@ -18,11 +18,24 @@ local function text(player: Player): string
 	local now = workspace:GetServerTimeNow()
 	local lines = {}
 
-	local ammo = `Balas {number(player, "Municion1")} | {number(player, "Municion2")}`
-	if player:GetAttribute("Recargando") == true then
-		ammo ..= "  (recargando)"
+	local character = player:GetAttribute("Personaje")
+	table.insert(lines, `{tostring(character)}   (C: cambiar antes de empezar o en el Game Over)`)
+	if character == "alucard" then
+		local ammo = `Balas {number(player, "Municion1")} | {number(player, "Municion2")}`
+		if player:GetAttribute("Recargando") == true then
+			ammo ..= "  (recargando)"
+		end
+		table.insert(lines, ammo)
+	elseif character == "guts" then
+		table.insert(lines, `Furia {math.floor(number(player, "Furia"))} / {number(player, "FuriaMax")}`)
+	elseif character == "maga" then
+		local mana = `Maná {number(player, "Mana")} / {number(player, "ManaMax")}`
+		local since = number(player, "CargandoDesde")
+		if since > 0 then
+			mana ..= `   cargando {string.format("%.1f", now - since)} s`
+		end
+		table.insert(lines, mana)
 	end
-	table.insert(lines, ammo)
 
 	local abilities = {}
 	for slot, key in NAMES do
@@ -44,6 +57,18 @@ local function text(player: Player): string
 	end
 	if player:GetAttribute("Definitiva") == true then
 		table.insert(state, "RÍO DE SANGRE")
+	end
+	if player:GetAttribute("Armadura") == true then
+		table.insert(state, "ARMADURA")
+	end
+	if player:GetAttribute("Embistiendo") == true then
+		table.insert(state, "EMBESTIDA")
+	end
+	if player:GetAttribute("Campo") == true then
+		table.insert(state, "CAMPO")
+	end
+	if player:GetAttribute("Pulso") == true then
+		table.insert(state, "PULSO")
 	end
 	if #state > 0 then
 		table.insert(lines, table.concat(state, "  "))

@@ -7,6 +7,9 @@
 -- (ChaseRules); los de distancia (Lanzador, Tirador) se detienen a su alcance y disparan proyectiles (los lanza
 -- ProjectileService por SetLauncher); y los ganchos que usan los jefes (BossBrain): controlarlos, moverlos a la
 -- fuerza, enfurecer, invulnerabilidad y resucitar (SetLethalHandler).
+-- Fase 5 (Guts y Frieren): aturdir (StunRules.StunTimer: quieto y sin atacar; los jefes son inmunes), ralentizar
+-- (SlowRules) y quemar (BurnState), como ApplyStun/ApplySlow/ApplyBurn de EnemyAI.cs; y las búsquedas de área que usan
+-- los kits (InCone con MeleeCone, AlongBeam con BeamHits).
 -- Mide su tiempo por paso en atributos de workspace: HordaServidorMs (promedio) y HordaServidorMaxMs (peor, 2 s).
 
 local Players = game:GetService("Players")
@@ -23,6 +26,11 @@ local SpawnArea = require(Shared.Rules.SpawnArea)
 local BleedStacks = require(Shared.Rules.BleedStacks)
 local ChaseRules = require(Shared.Rules.ChaseRules)
 local ProjectileMath = require(Shared.Rules.ProjectileMath)
+local StunRules = require(Shared.Rules.StunRules)
+local SlowRules = require(Shared.Rules.SlowRules)
+local BurnState = require(Shared.Rules.BurnState)
+local MeleeCone = require(Shared.Rules.MeleeCone)
+local BeamHits = require(Shared.Rules.BeamHits)
 local HordeSnapshot = require(Shared.Net.HordeSnapshot)
 local Remotes = require(Shared.Net.Remotes)
 local Units = require(Shared.Util.Units)
@@ -59,6 +67,10 @@ export type Enemy = {
 	_speedMultiplier: number,
 	_damageMultiplier: number,
 	_invulnerableUntil: number,
+	_stun: StunRules.StunTimer,
+	_slowMultiplier: number,
+	_slowUntil: number,
+	_burn: BurnState.BurnState,
 	_body: EnemyStackRules.StackBody,
 	_dead: boolean,
 }
@@ -68,7 +80,7 @@ export type Target = { Player: Player, Position: Vector3 }
 -- (origen, punto apuntado, velocidad del objetivo, velocidad m/s, tamaño m, daño, al portón, de jefe)
 export type Launcher = (Vector3, Vector3, Vector3, number, number, number, boolean, boolean) -> ()
 
--- Señales: Spawned(id, def), Died(id, def), GateHit(damage), PlayerHit(player, damage).
+-- Señales: Spawned(id, def), Died(id, def, posición en studs), GateHit(damage), PlayerHit(player, damage).
 EnemyService.Spawned = Signal.new()
 EnemyService.Died = Signal.new()
 EnemyService.GateHit = Signal.new()
@@ -234,6 +246,10 @@ function EnemyService.Spawn(enemyId: string, healthScale: number, at: Vector2?):
 		_speedMultiplier = 1,
 		_damageMultiplier = 1,
 		_invulnerableUntil = 0,
+		_stun = StunRules.StunTimer.new(),
+		_slowMultiplier = 1,
+		_slowUntil = 0,
+		_burn = BurnState.new(),
 		_body = {
 			Position = point,
 			Radius = bodyRadius,
@@ -288,7 +304,7 @@ function EnemyService.Damage(id: number, amount: number): number
 		end
 		enemy._dead = true
 		byId[id] = nil
-		EnemyService.Died:Fire(id, enemy.Def)
+		EnemyService.Died:Fire(id, enemy.Def, enemy.Position)
 	end
 	return dealt
 end
@@ -316,6 +332,90 @@ function EnemyService.InRadius(center: Vector3, radius: number, exclude: number?
 		end
 	end
 	return found
+end
+
+-- Ids de los enemigos vivos dentro del cono horizontal (MeleeCone, con el radio del cuerpo), en studs.
+function EnemyService.InCone(origin: Vector3, forward: Vector3, range: number, arcDegrees: number): { number }
+	local found = {}
+	for _, enemy in list do
+		if
+			not enemy._dead
+			and MeleeCone.Contains(origin, forward, enemy.Position, range, arcDegrees, enemy.BodyRadius)
+		then
+			table.insert(found, enemy.Id)
+		end
+	end
+	return found
+end
+
+-- Ids de los enemigos vivos que toca un rayo de ese largo y grosor (studs), del más cercano al más lejano.
+function EnemyService.AlongBeam(
+	origin: Vector3,
+	direction: Vector3,
+	length: number,
+	radius: number
+): { number }
+	local alive: { Enemy } = {}
+	local points: { Vector3 } = {}
+	local radii: { number } = {}
+	for _, enemy in list do
+		if not enemy._dead then
+			table.insert(alive, enemy)
+			table.insert(points, enemy.Position)
+			table.insert(radii, enemy.HitRadius)
+		end
+	end
+	local found = {}
+	for _, index in BeamHits.Along(origin, direction, length, radius, points, radii) do
+		table.insert(found, alive[index].Id)
+	end
+	return found
+end
+
+-- ---------------------------------------------------------------- efectos de estado (fase 5)
+
+function EnemyService.IsBoss(id: number): boolean
+	local enemy = byId[id]
+	return enemy ~= nil and EnemyDefinition.IsBoss(enemy.Def)
+end
+
+-- Aturde: quieto y sin atacar. Los jefes son inmunes, como EnemyAI.ApplyStun. Uno nuevo nunca acorta el actual.
+function EnemyService.Stun(id: number, seconds: number)
+	local enemy = byId[id]
+	if enemy == nil or enemy._dead or seconds <= 0 or EnemyDefinition.IsBoss(enemy.Def) then
+		return
+	end
+	enemy._stun:Apply(os.clock(), seconds)
+end
+
+function EnemyService.IsStunned(id: number): boolean
+	local enemy = byId[id]
+	return enemy ~= nil and enemy._stun:IsStunned(os.clock())
+end
+
+-- Ralentiza (0,4 = 40% más lento). Mientras dura, solo la reemplaza otra igual o más fuerte (SlowRules).
+function EnemyService.Slow(id: number, fraction: number, seconds: number)
+	local enemy = byId[id]
+	if enemy == nil or enemy._dead or fraction <= 0 or seconds <= 0 then
+		return
+	end
+	local now = os.clock()
+	local active = now < enemy._slowUntil
+	if not SlowRules.ShouldReplace(enemy._slowMultiplier, active, fraction) then
+		return
+	end
+	enemy._slowUntil =
+		SlowRules.EndTime(enemy._slowMultiplier, active, enemy._slowUntil, fraction, now, seconds)
+	enemy._slowMultiplier = math.clamp(1 - fraction, 0.1, 1)
+end
+
+-- Quema o renueva la quemadura (conserva el mayor daño por tick).
+function EnemyService.Burn(id: number, seconds: number, damagePerTick: number, tickSeconds: number)
+	local enemy = byId[id]
+	if enemy == nil or enemy._dead then
+		return
+	end
+	enemy._burn:Apply(seconds, damagePerTick, tickSeconds)
 end
 
 -- ---------------------------------------------------------------- ganchos de los jefes (BossBrain)
@@ -494,7 +594,7 @@ local chasePositions: { Vector3 } = {}
 local function move(enemy: Enemy, players: { Target }, dt: number)
 	local def = enemy.Def
 	local here = Vector2.new(enemy._x, enemy._z)
-	local speed = enemy._speed * enemy._speedMultiplier
+	local speed = enemy._speed * enemy._speedMultiplier * enemy._slowMultiplier
 
 	table.clear(chasePositions)
 	for i, target in players do
@@ -576,8 +676,15 @@ local function step(dt: number)
 	end
 
 	local players = EnemyService.Players()
+	local now = os.clock()
 	for _, enemy in list do
-		if not enemy._controlled then
+		-- Termina la ralentización: vuelve a su velocidad normal.
+		if enemy._slowUntil > 0 and now >= enemy._slowUntil then
+			enemy._slowUntil = 0
+			enemy._slowMultiplier = 1
+		end
+		-- Aturdido: quieto y sin atacar (ni al portón, ni al jugador, ni a distancia).
+		if not enemy._controlled and not enemy._stun:IsStunned(now) then
 			move(enemy, players, dt)
 			if enemy.Def.ranged then
 				shoot(enemy, players, dt)
@@ -598,6 +705,16 @@ local function step(dt: number)
 		local ticks = enemy.Bleed:Advance(dt)
 		if ticks > 0 then
 			EnemyService.Damage(enemy.Id, ticks * enemy.Bleed:TickDamage(enemy._perStack))
+		end
+		if enemy._burn:IsBurning() and not enemy._dead then
+			local burnTicks = enemy._burn:Advance(dt)
+			local perTick = enemy._burn:DamagePerTick()
+			for _ = 1, burnTicks do
+				if enemy._dead then
+					break
+				end
+				EnemyService.Damage(enemy.Id, perTick)
+			end
 		end
 
 		local body = enemy._body
